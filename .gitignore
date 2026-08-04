@@ -1,0 +1,24 @@
+# Environment
+.env
+.env.*
+!.env.example
+
+# Secrets
+secrets/*
+!secrets/.gitkeep
+
+# Runtime data
+data/
+backups/
+*.log
+
+# Build and tests
+bin/
+dist/
+coverage.out
+*.test
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
