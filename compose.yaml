@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: runsom
+      POSTGRES_USER: runsom
+      POSTGRES_PASSWORD: runsom
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - runsom_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U runsom -d runsom"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
+
+volumes:
+  runsom_postgres_data:
