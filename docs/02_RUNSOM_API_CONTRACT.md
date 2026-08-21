@@ -1,61 +1,56 @@
-# Runsom — API-контракт Tracker ↔ Backend
+# Runsom — API-контракт первого MVP
 
-**Версия API:** `/api/v1`  
-**Назначение:** план контракта, не готовая OpenAPI-схема и не код.
+**Актуально на:** 2026-08-21.
+
+**Формат JSON:** только `snake_case`.
 
 ## 1. Общие правила
 
-### Базовый URL
-
-Вводится в настройках Tracker, например:
+Базовый URL:
 
 ```text
 https://runsom.cloudown.ru
 ```
 
-Не вшивается в приложение.
+API:
 
-### Авторизация
-
-Все `/api/v1/*`:
-
-```http
-Authorization: Bearer <tracker-api-token>
+```text
+/api/v1
 ```
 
-Исключения: `/health` и `/ready`.
+Запросы и ответы используют:
 
-### Формат
+```http
+Content-Type: application/json
+```
 
-- запросы и ответы: JSON;
-- время: RFC 3339 с offset;
-- сервер хранит время как `timestamptz`/UTC;
-- деньги в API рекомендуется передавать целым количеством копеек, например `150000`, чтобы не использовать float;
-- идентификаторы — UUID/UUIDv7 либо совместимый уникальный строковый формат.
+Внутренние секреты и параметры PostgreSQL никогда не возвращаются клиенту.
 
-### Ошибки
+Перед публичным развёртыванием API защищается:
 
-Единый формат:
+```http
+Authorization: Bearer <api_token>
+```
+
+## 2. Формат ошибок
 
 ```json
 {
   "error": {
-    "code": "duplicate_workout",
-    "message": "Workout already exists",
+    "code": "invalid_request",
+    "message": "Request body is invalid",
     "details": {}
   }
 }
 ```
 
-`message` предназначен для диагностики. UI должен ориентироваться на стабильный `code`.
+Поле `details` может быть пустым объектом.
 
-## 2. Технические endpoints
+## 3. Health endpoints
 
 ### `GET /health`
 
-Проверяет, что процесс жив.
-
-Ответ `200`:
+Проверяет, что процесс работает.
 
 ```json
 {
@@ -63,107 +58,91 @@ Authorization: Bearer <tracker-api-token>
 }
 ```
 
-Не обращается к ЮMoney и не раскрывает конфигурацию.
-
 ### `GET /ready`
 
-Проверяет готовность приложения и соединение с PostgreSQL.
+Проверяет готовность процесса и соединение с PostgreSQL.
 
-Ответ `200`:
+Успех — `200`, неготовность — `503`.
 
-```json
-{
-  "status": "ready"
-}
-```
+## 4. Создание активности
 
-При недоступной БД — `503`.
-
-## 3. Конфигурация клиента
-
-### `GET /api/v1/config`
-
-Возвращает только безопасные настройки отображения.
-
-Ответ:
-
-```json
-{
-  "apiVersion": "v1",
-  "supportedWorkoutSchemaVersions": [1],
-  "payoutMode": "dry-run",
-  "currentRule": {
-    "version": 1,
-    "effectiveFrom": "2026-08-03T00:00:00Z",
-    "minimumActiveDurationSeconds": 5400,
-    "requiresSteps": true,
-    "rewardAmountKopecks": 150000,
-    "currency": "RUB"
-  }
-}
-```
-
-Не возвращать OAuth-токен, WW, master key и внутренние реквизиты.
-
-## 4. Отправка тренировки
-
-### `POST /api/v1/workouts`
+### `POST /api/v1/activities`
 
 Запрос:
 
 ```json
 {
-  "id": "019abcde-...",
-  "startedAt": "2026-08-03T07:30:00+03:00",
-  "finishedAt": "2026-08-03T09:12:15+03:00",
-  "activeDurationSeconds": 5815,
-  "totalDurationSeconds": 6135,
+  "id": "019abcde-0000-7000-8000-000000000001",
+  "started_at": "2026-08-21T07:30:00+03:00",
+  "finished_at": "2026-08-21T09:12:15+03:00",
+  "active_duration_seconds": 5815,
+  "total_duration_seconds": 6135,
   "steps": 8420,
   "pauses": [
     {
-      "startedAt": "2026-08-03T08:10:00+03:00",
-      "finishedAt": "2026-08-03T08:15:20+03:00"
+      "started_at": "2026-08-21T08:10:00+03:00",
+      "finished_at": "2026-08-21T08:15:20+03:00"
     }
   ],
-  "deviceTimeZone": "Europe/Moscow",
-  "schemaVersion": 1
+  "device_timezone": "Europe/Moscow",
+  "schema_version": 1
 }
 ```
 
-Успех: `202 Accepted`.
+Обязательны:
+
+- `id`;
+- `started_at`;
+- `finished_at`;
+- `steps`;
+- `pauses`;
+- `device_timezone`;
+- `schema_version`.
+
+`pauses` может быть пустым массивом, но не должен отсутствовать.
+
+`active_duration_seconds` и `total_duration_seconds` необязательны и не участвуют в серверном решении.
+
+Успех — `202 Accepted`:
 
 ```json
 {
-  "workoutId": "019abcde-...",
+  "activity_id": "019abcde-0000-7000-8000-000000000001",
   "status": "processing",
-  "receivedAt": "2026-08-03T06:15:00Z"
+  "received_at": "2026-08-21T06:15:00Z"
 }
 ```
 
-Повторный ID: `409 Conflict`.
+HTTP-запрос заканчивается после надёжного сохранения. Проверка активности выполняется worker позднее.
+
+### Повторный ID
+
+`409 Conflict`:
 
 ```json
 {
   "error": {
-    "code": "duplicate_workout",
-    "message": "Workout already exists",
+    "code": "duplicate_activity",
+    "message": "Activity already exists",
     "details": {
-      "workoutId": "019abcde-...",
-      "existingStatus": "paid"
+      "activity_id": "019abcde-0000-7000-8000-000000000001",
+      "existing_status": "processing"
     }
   }
 }
 ```
 
-Tracker после `duplicate_workout` вызывает `GET /api/v1/workouts/{id}` и считает тренировку доставленной.
+После этого Tracker вызывает GET по тому же ID и считает активность доставленной.
 
-Неподдерживаемая схема: `422`.
+### Неподдерживаемая схема
+
+`422 Unprocessable Entity`:
 
 ```json
 {
   "error": {
     "code": "unsupported_schema_version",
-    "message": "Workout schema version is not supported",
+    "message": "Activity schema version is not supported",
     "details": {
       "received": 2,
       "supported": [1]
@@ -172,261 +151,125 @@ Tracker после `duplicate_workout` вызывает `GET /api/v1/workouts/{i
 }
 ```
 
-Некорректный JSON или отсутствие обязательного поля: `400 invalid_request`.
+Некорректный JSON или отсутствие обязательного поля возвращает `400 invalid_request` и не создаёт строку.
 
-## 5. Получение тренировки
+## 5. Получение активности
 
-### `GET /api/v1/workouts/{workoutId}`
+### `GET /api/v1/activities/{activity_id}`
 
-Пример принятой частично выплаченной тренировки:
+Во время обработки:
 
 ```json
 {
-  "id": "019abcde-...",
-  "status": "partially_paid",
-  "startedAt": "2026-08-03T07:30:00+03:00",
-  "finishedAt": "2026-08-03T09:12:15+03:00",
-  "deviceTimeZone": "Europe/Moscow",
+  "id": "019abcde-0000-7000-8000-000000000001",
+  "status": "processing",
+  "started_at": "2026-08-21T07:30:00+03:00",
+  "finished_at": "2026-08-21T09:12:15+03:00",
   "steps": 8420,
-  "serverActiveDurationSeconds": 5815,
-  "receivedAt": "2026-08-03T06:15:00Z",
-  "validation": {
-    "status": "accepted",
-    "reasonCode": null,
-    "ruleVersion": 1,
-    "minimumActiveDurationSeconds": 5400
-  },
-  "reward": {
-    "amountKopecks": 150000,
-    "currency": "RUB"
-  },
-  "payout": {
-    "id": "019payout-...",
-    "status": "partially_paid",
-    "paidAmountKopecks": 39217,
-    "currency": "RUB",
-    "mode": "live",
-    "canRetry": false,
-    "canRefreshStatus": false
-  }
+  "received_at": "2026-08-21T06:15:00Z",
+  "server_active_duration_seconds": null,
+  "decision": null,
+  "reward_amount_kopecks": null
 }
 ```
 
-Пример отклонения:
+Отклонённая активность:
 
 ```json
 {
-  "id": "019abcde-...",
+  "id": "019abcde-0000-7000-8000-000000000001",
   "status": "rejected",
-  "steps": 0,
-  "serverActiveDurationSeconds": 5815,
-  "validation": {
-    "status": "rejected",
-    "reasonCode": "no_steps",
-    "message": "Во время активности не зафиксированы шаги",
-    "ruleVersion": 1
-  },
-  "reward": null,
-  "payout": null
+  "started_at": "2026-08-21T07:30:00+03:00",
+  "finished_at": "2026-08-21T08:00:00+03:00",
+  "steps": 1500,
+  "received_at": "2026-08-21T06:15:00Z",
+  "server_active_duration_seconds": 1800,
+  "decision": "insufficient_duration",
+  "reward_amount_kopecks": null
 }
 ```
 
-### Рекомендуемые итоговые `status`
+Принятая активность:
 
-- `processing`;
-- `rejected`;
-- `paid`;
-- `partially_paid`;
-- `earned_without_payment`;
-- `simulated`;
-- `manual_retry_required`;
-- `payment_state_unknown`.
+```json
+{
+  "id": "019abcde-0000-7000-8000-000000000001",
+  "status": "simulated",
+  "started_at": "2026-08-21T07:30:00+03:00",
+  "finished_at": "2026-08-21T09:12:15+03:00",
+  "steps": 8420,
+  "received_at": "2026-08-21T06:15:00Z",
+  "server_active_duration_seconds": 5815,
+  "decision": "accepted",
+  "reward_amount_kopecks": 150000
+}
+```
+
+Неизвестный ID — `404 not_found`.
 
 ## 6. История
 
-### `GET /api/v1/workouts`
+### `GET /api/v1/activities`
 
-Query-параметры MVP:
-
-- `limit`;
-- `cursor`;
-- `status` — опционально.
-
-Ответ:
+Первый MVP возвращает до 50 последних активностей по `received_at DESC`.
 
 ```json
 {
-  "items": [],
-  "nextCursor": null
+  "activities": [
+    {
+      "id": "019abcde-0000-7000-8000-000000000001",
+      "status": "simulated",
+      "started_at": "2026-08-21T07:30:00+03:00",
+      "finished_at": "2026-08-21T09:12:15+03:00",
+      "steps": 8420,
+      "server_active_duration_seconds": 5815,
+      "decision": "accepted",
+      "reward_amount_kopecks": 150000
+    }
+  ]
 }
 ```
 
-Сортировка по `startedAt` или `receivedAt` от новых к старым. Выбрать один вариант и использовать последовательно; для пользовательской истории предпочтителен `startedAt`.
+Cursor pagination и фильтры добавляются только при реальной потребности.
 
-Список содержит краткую форму карточки. Подробности — через endpoint по ID.
+## 7. Статусы и решения
 
-## 7. Баланс и аккаунт
+Статусы активности:
 
-### `GET /api/v1/account`
+- `processing`;
+- `rejected`;
+- `simulated`.
 
-Назначение: главный экран.
+Решения:
 
-```json
-{
-  "storageWallet": {
-    "balanceKopecks": 424217,
-    "currency": "RUB",
-    "updatedAt": "2026-08-03T18:40:00Z",
-    "isStale": false
-  },
-  "payoutMode": "dry-run"
-}
-```
+- `accepted`;
+- `insufficient_duration`;
+- `no_steps`.
 
-Поведение:
-
-- бэкенд может сразу вернуть последний сохранённый баланс;
-- затем обновить его через ЮMoney;
-- Tracker показывает время обновления;
-- API не возвращает номер WW и OAuth-токен.
-
-Для ручного обновления можно использовать:
-
-### `POST /api/v1/account/refresh`
-
-Возвращает актуальный либо последний доступный баланс. Это опциональный endpoint MVP; допустимо обновлять баланс при обычном `GET /account`.
-
-## 8. Статистика
-
-### `GET /api/v1/stats`
-
-```json
-{
-  "totalWorkouts": 18,
-  "acceptedWorkouts": 12,
-  "rejectedWorkouts": 6,
-  "totalActiveDurationSeconds": 74220,
-  "rewardedAmountKopecks": 1800000,
-  "paidAmountKopecks": 1415000,
-  "simulatedAmountKopecks": 300000,
-  "currency": "RUB"
-}
-```
-
-Не смешивать симулированные и реальные выплаты.
-
-## 9. Операции, требующие внимания
-
-Можно реализовать фильтром истории:
-
-```http
-GET /api/v1/workouts?status=manual_retry_required
-```
-
-или отдельным endpoint:
-
-```http
-GET /api/v1/attention
-```
-
-Для MVP предпочтителен фильтр истории: меньше API-поверхность.
-
-## 10. Ручной повтор выплаты
-
-### `POST /api/v1/payouts/{payoutId}/retry`
-
-Допустим только при `manual_retry_required`.
-
-Ответ `202`:
-
-```json
-{
-  "payoutId": "019payout-...",
-  "status": "processing"
-}
-```
-
-Сервер:
-
-- блокирует параллельный retry;
-- проверяет, что исход прошлой попытки известен;
-- получает текущий баланс SW;
-- заново рассчитывает сумму;
-- создаёт новую попытку с новым `request_id`;
-- не создаёт новую награду.
-
-Ошибки:
-
-- `409 payout_not_retryable`;
-- `409 payout_attempt_in_progress`;
-- `409 previous_attempt_state_unknown`.
-
-## 11. Проверка неизвестного статуса
-
-### `POST /api/v1/payouts/{payoutId}/refresh-status`
-
-Допустим при `payment_state_unknown` или продолжающемся состоянии ЮMoney.
-
-Ответ `202` либо актуальный объект payout.
-
-Этот endpoint не создаёт новую выплату и использует старый `request_id` текущей попытки.
-
-## 12. Административный OAuth
-
-Маршруты не входят в Tracker API и защищаются Traefik Basic Auth:
-
-- `GET /admin/oauth/yoomoney/start`;
-- `GET /admin/oauth/yoomoney/callback`.
-
-Они:
-
-- запускают браузерную авторизацию SW;
-- запрашивают настроенные права;
-- сохраняют новый OAuth-токен на сервере в зашифрованном виде;
-- не возвращают токен в Tracker.
-
-## 13. Коды ошибок MVP
-
-### Общие
+## 8. Коды ошибок
 
 - `invalid_request`;
 - `unauthorized`;
 - `not_found`;
 - `unsupported_schema_version`;
+- `duplicate_activity`;
 - `internal_error`.
 
-### Тренировки
+Бизнес-решение `rejected` находится в объекте активности и не является HTTP-ошибкой.
 
-- `duplicate_workout`.
+## 9. Правила клиента при плохой сети
 
-Бизнес-причины отклонения находятся в объекте тренировки, а не являются HTTP-ошибками:
+- Неотправленная активность остаётся в локальной очереди.
+- Timeout не означает, что POST не был сохранён.
+- Повтор выполняется с тем же `activity.id`.
+- `duplicate_activity` трактуется как подтверждение доставки.
+- После `processing` Tracker периодически вызывает GET или обновляет статус при следующем открытии.
 
-- `insufficient_duration`;
-- `no_steps`.
+## 10. Вне контракта первого MVP
 
-### Выплаты
-
-- `payout_not_retryable`;
-- `payout_attempt_in_progress`;
-- `previous_attempt_state_unknown`.
-
-## 14. Правила клиента при плохой сети
-
-- Неотправленная тренировка остаётся в локальной очереди.
-- Tracker автоматически отправляет её при появлении сети.
-- Сетевой timeout не означает, что сервер не принял запрос.
-- При повторе `duplicate_workout` трактуется как успешная доставка.
-- Tracker периодически обновляет незавершённые серверные статусы.
-- Серверные данные главнее локального кэша после успешной синхронизации.
-
-## 15. Вне контракта MVP
-
-Не требуются:
-
-- login/refresh endpoints;
-- WebSocket;
-- push callback в Tracker;
-- редактирование и удаление;
-- загрузка GPS/акселерометрических треков;
-- публичные административные endpoints;
-- управление реквизитами кошельков из клиента.
+- аккаунт и баланс ЮMoney;
+- OAuth endpoints;
+- payouts и ручные повторы;
+- статистика отдельным endpoint;
+- версии правил;
+- WebSocket и push.
