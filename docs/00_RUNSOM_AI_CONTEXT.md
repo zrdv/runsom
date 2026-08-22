@@ -1,6 +1,6 @@
 # Runsom — краткий канонический контекст
 
-**Актуально на:** 2026-08-21.
+**Актуально на:** 2026-08-22.
 
 Runsom — личный однопользовательский сервис: Tracker отправляет физические активности, Backend проверяет их и в первом MVP назначает симулированную награду.
 
@@ -84,7 +84,12 @@ POST → processing → worker → rejected/simulated → GET
 
 - Domain и unit-тесты готовы.
 - PostgreSQL, pgxpool, Goose и миграция `activities` готовы.
-- `SubmitActivity` и PostgreSQL store готовы и проверены интеграционным тестом.
-- Следующая задача: `POST /api/v1/activities`.
+- `SubmitActivity`, `GetActivity` и `ProcessActivity` готовы.
+- PostgreSQL store создаёт и читает активности, выбирает следующую `processing`-строку и сохраняет результат worker; операции покрыты интеграционными тестами.
+- `POST /api/v1/activities` и `GET /api/v1/activities/{activity_id}` реализованы и покрыты HTTP-тестами.
+- Worker запускается вместе с HTTP-сервером и корректно останавливается.
+- `cmd/yoomoney-token` выпускает ограниченный OAuth-токен; Wallet API проверен реальным переводом, но не подключён к Backend.
+- Не готовы история активностей, health/readiness endpoints, Bearer-защита Tracker API и production-развёртывание.
+- Следующая задача: `GET /api/v1/activities` — последние 50 записей по `received_at DESC`.
 
 При противоречии более новое решение пользователя важнее документа.

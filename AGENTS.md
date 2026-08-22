@@ -2,7 +2,7 @@
 
 **Статус:** актуальная инструкция для разработки первого MVP.
 
-**Версия:** 2026-08-21.
+**Версия:** 2026-08-22.
 
 **Язык проекта и обсуждения:** русский.
 
@@ -185,9 +185,14 @@ PostgreSQL является одновременно постоянным хра
 - Domain-модель активности и её проверка реализованы и покрыты unit-тестами.
 - PostgreSQL, pgxpool и Goose подключены.
 - Миграция `activities` создана.
-- `SubmitActivity` и PostgreSQL-вставка `processing` реализованы.
-- PostgreSQL store покрыт интеграционным тестом.
-- Следующая задача: `POST /api/v1/activities`.
+- Application-сценарии `SubmitActivity`, `GetActivity` и `ProcessActivity` реализованы.
+- PostgreSQL store умеет создавать, читать, выбирать следующую `processing`-активность и сохранять результат обработки; операции покрыты интеграционными тестами.
+- Реализованы `POST /api/v1/activities` и `GET /api/v1/activities/{activity_id}` с HTTP-тестами.
+- Worker запускается вместе с HTTP-сервером, обрабатывает очередь и корректно останавливается с процессом.
+- Служебная команда `cmd/yoomoney-token` выпускает ограниченный OAuth-токен и безопасно сохраняет его локально.
+- Контракт API кошелька ЮMoney вручную проверен реальным успешным переводом, но Backend его не вызывает.
+- Ещё не реализованы история `GET /api/v1/activities`, `/health`, `/ready`, Bearer-защита Tracker API и production-развёртывание.
+- Следующая задача: `GET /api/v1/activities` — последние 50 активностей по `received_at DESC`.
 
 ## 15. Канонические документы
 
@@ -196,7 +201,7 @@ PostgreSQL является одновременно постоянным хра
 1. `AGENTS.md` и `docs/00_RUNSOM_AI_CONTEXT.md`;
 2. `docs/01_RUNSOM_PRODUCT_SPEC.md`;
 3. `docs/02_RUNSOM_API_CONTRACT.md`;
-4. `docs/03_RUNSOM_BACKEND_ARCHITECTURE_AND_OPS.md`.
+4. `docs/03_RUNSOM_BACKEND_ARCHITECTURE_AND_OPS.md`;
 5. `docs/04_RUNSOM_YOOMONEY_WALLET_API_CONTRACT.md` — только для будущей платёжной интеграции; проверенный контракт не расширяет границу текущего симулированного MVP.
 
 Более новое явно принятое решение пользователя важнее старого текста.
