@@ -8,7 +8,7 @@ import (
 	"github.com/zrdv/runsom/internal/domain"
 )
 
-const SimulatedRewardAmountKopecks int64 = 150000
+const PayoutAmountKopecks int64 = 150000
 
 type ActivityProcessingResult struct {
 	Status                      domain.ActivityStatus
@@ -20,6 +20,7 @@ type ActivityProcessingResult struct {
 type ActivityProcessingStore interface {
 	ActivityReader
 	SaveActivityResult(context.Context, uuid.UUID, ActivityProcessingResult) error
+	AcceptActivityAndCreatePayout(context.Context, uuid.UUID, ActivityProcessingResult, domain.Payout) error
 }
 
 type ProcessActivity struct {
@@ -45,12 +46,17 @@ func (uc ProcessActivity) Execute(ctx context.Context, activityID uuid.UUID) err
 	}
 
 	if decision == domain.ActivityAccepted {
-		reward := SimulatedRewardAmountKopecks
-		result.Status = domain.ActivityStatusSimulated
-		result.RewardAmountKopecks = &reward
-	} else {
-		result.Status = domain.ActivityStatusRejected
+		result.Status = domain.ActivityStatusAccepted
+
+		payout := domain.Payout{
+			ActivityID:    activityID,
+			Status:        domain.PayoutStatusPending,
+			AmountKopecks: PayoutAmountKopecks,
+		}
+
+		return uc.activities.AcceptActivityAndCreatePayout(ctx, activityID, result, payout)
 	}
 
+	result.Status = domain.ActivityStatusRejected
 	return uc.activities.SaveActivityResult(ctx, activityID, result)
 }
