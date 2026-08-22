@@ -78,6 +78,8 @@ active_duration = finished_at - started_at - sum(pauses.duration)
 POST → processing → worker → rejected/simulated → GET
 ```
 
+Технический spike API кошелька ЮMoney уже завершён реальным успешным переводом. Проверенный OAuth scope, методы `account-info`, `request-payment`, `process-payment` и правила повторов зафиксированы в `04_RUNSOM_YOOMONEY_WALLET_API_CONTRACT.md`. Это подтверждает внешний контракт, но не означает готовность production-выплат и не расширяет границу текущего MVP.
+
 ## Текущее состояние
 
 - Domain и unit-тесты готовы.

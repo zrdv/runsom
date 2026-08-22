@@ -9,7 +9,7 @@
 Базовый URL:
 
 ```text
-https://runsom.cloudown.ru
+https://runsom.terminalka.org
 ```
 
 API:
