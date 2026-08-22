@@ -6,6 +6,7 @@
 2. `01_RUNSOM_PRODUCT_SPEC.md` — бизнес-логика и пользовательское поведение MVP.
 3. `02_RUNSOM_API_CONTRACT.md` — план API Runsom Tracker ↔ Backend.
 4. `03_RUNSOM_BACKEND_ARCHITECTURE_AND_OPS.md` — архитектура, данные, безопасность и эксплуатация.
+5. `04_RUNSOM_YOOMONEY_WALLET_API_CONTRACT.md` — проверенный контракт OAuth и реального перевода через API кошелька ЮMoney; не является частью текущего симулированного MVP.
 
 `RUNSOM_ALL_IN_ONE.md` оставлен только как указатель для совместимости со старыми ссылками и не является самостоятельной спецификацией.
 
@@ -15,5 +16,6 @@
 - для работы над экраном/логикой продукта дополнительно прикладывать product spec;
 - для Flutter↔Go интеграции — API contract;
 - для бэкенда, БД и Docker — architecture and ops.
+- для будущей платёжной интеграции — YooMoney Wallet API contract.
 
 Важный принцип: текущий MVP использует `activity`, JSON в `snake_case` и только симулированную награду. Не расширять архитектуру «на будущее» без реальной задачи.

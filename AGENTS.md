@@ -197,5 +197,6 @@ PostgreSQL является одновременно постоянным хра
 2. `docs/01_RUNSOM_PRODUCT_SPEC.md`;
 3. `docs/02_RUNSOM_API_CONTRACT.md`;
 4. `docs/03_RUNSOM_BACKEND_ARCHITECTURE_AND_OPS.md`.
+5. `docs/04_RUNSOM_YOOMONEY_WALLET_API_CONTRACT.md` — только для будущей платёжной интеграции; проверенный контракт не расширяет границу текущего симулированного MVP.
 
 Более новое явно принятое решение пользователя важнее старого текста.
