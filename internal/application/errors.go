@@ -8,4 +8,5 @@ var (
 	ErrNoActivitiesToProcess = errors.New("no activities to process")
 
 	ErrNoPayoutsToProcess = errors.New("no payouts to process")
+	ErrPayoutNotFound     = errors.New("payout not found")
 )
