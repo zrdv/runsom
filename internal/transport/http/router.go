@@ -3,8 +3,14 @@ package httptransport
 import "net/http"
 
 func (h *Handler) Routes() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/v1/activities", h.CreateActivity)
-	mux.HandleFunc("GET /api/v1/activities/{activity_id}", h.GetActivity)
-	return h.logRequests(mux)
+	api := http.NewServeMux()
+	api.HandleFunc("POST /api/v1/activities", h.CreateActivity)
+	api.HandleFunc("GET /api/v1/activities/{activity_id}", h.GetActivity)
+
+	router := http.NewServeMux()
+	router.HandleFunc("GET /health", h.Health)
+	router.HandleFunc("GET /ready", h.Ready)
+	router.Handle("/api/v1/", h.authenticate(api))
+
+	return h.logRequests(router)
 }

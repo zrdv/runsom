@@ -32,9 +32,15 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	databaseURL := os.Getenv("DATABASE_URL")
-	if databaseURL == "" {
-		logger.Error("startup failed", "error", "DATABASE_URL is required")
+	databaseURL, err := config.LoadDatabaseURL()
+	if err != nil {
+		logger.Error("startup failed", "component", "database_config", "error", err)
+		os.Exit(1)
+	}
+
+	apiBearerToken, err := config.LoadAPIBearerToken()
+	if err != nil {
+		logger.Error("startup failed", "component", "api_auth_config", "error", err)
 		os.Exit(1)
 	}
 
@@ -72,11 +78,15 @@ func main() {
 	processPayout := application.NewProcessPayout(activityStore, yooMoneyClient, logger)
 	payoutWorker := worker.NewPayoutWorker(activityStore, processPayout)
 
-	handler := httptransport.NewHandler(submitActivity, getActivity, logger)
+	handler := httptransport.NewHandler(submitActivity, getActivity, logger, httptransport.WithAPIBearerToken(apiBearerToken), httptransport.WithReadinessChecker(pool))
 	server := &http.Server{
 		Addr:              ":8080",
 		Handler:           handler.Routes(),
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    16 << 10,
 	}
 
 	workersDone := make(chan struct{}, 2)

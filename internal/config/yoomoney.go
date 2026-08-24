@@ -2,10 +2,8 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -48,40 +46,4 @@ func LoadYooMoney() (YooMoney, error) {
 		AccessToken:   accessToken,
 		TargetAccount: targetAccount,
 	}, nil
-}
-
-func readProtectedSecret(path string) (string, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return "", fmt.Errorf("inspect secret file %q: %w", path, err)
-	}
-	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("secret file %q is not a regular file", path)
-	}
-	if info.Mode().Perm()&0o077 != 0 {
-		return "", fmt.Errorf("secret file %q is accessible by group or others; expected permissions 0600 or stricter", path)
-	}
-
-	directoryInfo, err := os.Stat(filepath.Dir(path))
-	if err != nil {
-		return "", fmt.Errorf("inspect secret directory %q: %w", filepath.Dir(path), err)
-	}
-	if directoryInfo.Mode().Perm()&0o077 != 0 {
-		return "", fmt.Errorf("secret directory %q is accessible by group or others; expected permissions 0700 or stricter", filepath.Dir(path))
-	}
-
-	contents, err := os.ReadFile(path)
-	if err != nil {
-		return "", fmt.Errorf("read secret file %q: %w", path, err)
-	}
-
-	secret := strings.TrimSpace(string(contents))
-	if secret == "" {
-		return "", errors.New("secret file is empty")
-	}
-	if strings.ContainsAny(secret, "\r\n") {
-		return "", errors.New("secret file contains more than one line")
-	}
-
-	return secret, nil
 }
