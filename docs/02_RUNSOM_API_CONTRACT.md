@@ -1,6 +1,6 @@
 # Runsom — API-контракт первого MVP
 
-**Актуально на:** 2026-08-24.
+**Актуально на:** 2026-08-25.
 
 **Формат JSON:** только `snake_case`.
 
@@ -31,6 +31,15 @@ Content-Type: application/json
 ```http
 Authorization: Bearer <api_token>
 ```
+
+Проверка токена при настройке Tracker:
+
+```http
+GET /api/v1/auth/check
+```
+
+Успех — `204 No Content`. Отсутствующий или неверный токен возвращает `401` с
+кодом `unauthorized`. Endpoint не проверяет PostgreSQL и не заменяет `/ready`.
 
 ## 2. Формат ошибок
 

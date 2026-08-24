@@ -196,6 +196,7 @@ PostgreSQL является одновременно постоянным хра
 - Backend вызывает ЮMoney; весь поток вручную проверен реальной успешной выплатой 100 ₽.
 - GET активности возвращает вложенное состояние payout.
 - Реализованы JSON-логи, `/health`, `/ready`, Bearer-защита Tracker API, Dockerfile и production Compose для Traefik.
+- Реализован `GET /api/v1/auth/check` для проверки Bearer-токена при настройке Tracker.
 - Не реализованы история `GET /api/v1/activities` и автоматический внешний backup PostgreSQL.
 - Перед включением постоянных реальных выплат нужен проверенный backup вне VPS.
 

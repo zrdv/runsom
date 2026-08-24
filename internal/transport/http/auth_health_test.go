@@ -3,6 +3,7 @@ package httptransport
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -69,6 +70,49 @@ func TestHandlerAcceptsValidBearerToken(t *testing.T) {
 
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusNotFound, response.Body.String())
+	}
+}
+
+func TestHandlerChecksBearerToken(t *testing.T) {
+	token := strings.Repeat("d", 64)
+	handler := NewHandler(unexpectedActivitySubmitter(t), unexpectedActivityGetter(t), nil, WithAPIBearerToken(token))
+
+	tests := []struct {
+		name          string
+		authorization string
+		wantStatus    int
+		wantErrorCode string
+		wantEmptyBody bool
+	}{
+		{name: "missing token", wantStatus: http.StatusUnauthorized, wantErrorCode: "unauthorized"},
+		{name: "wrong token", authorization: "Bearer wrong", wantStatus: http.StatusUnauthorized, wantErrorCode: "unauthorized"},
+		{name: "valid token", authorization: "Bearer " + token, wantStatus: http.StatusNoContent, wantEmptyBody: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/check", nil)
+			request.Header.Set("Authorization", tt.authorization)
+			response := httptest.NewRecorder()
+
+			handler.Routes().ServeHTTP(response, request)
+
+			if response.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d; body = %s", response.Code, tt.wantStatus, response.Body.String())
+			}
+			if tt.wantEmptyBody && response.Body.Len() != 0 {
+				t.Errorf("body = %q, want empty body", response.Body.String())
+			}
+			if tt.wantErrorCode != "" {
+				var responseBody errorResponse
+				if err := json.NewDecoder(response.Body).Decode(&responseBody); err != nil {
+					t.Fatalf("decode error response: %v", err)
+				}
+				if responseBody.Error.Code != tt.wantErrorCode {
+					t.Errorf("error code = %q, want %q", responseBody.Error.Code, tt.wantErrorCode)
+				}
+			}
+		})
 	}
 }
 
