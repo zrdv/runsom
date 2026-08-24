@@ -119,10 +119,44 @@ func insertPayoutQueueTestRecord(t *testing.T, ctx context.Context, pool *pgxpoo
 		t.Fatalf("create processing activity: %v", err)
 	}
 
+	var (
+		contractAmount *int64
+		creditedAmount *int64
+		requestID      *string
+		paymentID      *string
+		failureReason  *domain.PayoutFailureReason
+		providerCode   *string
+	)
+
+	switch status {
+	case domain.PayoutStatusPrepared, domain.PayoutStatusProcessing:
+		contractAmount = payoutInt64Pointer(151500)
+		requestID = payoutStringPointer("request-" + activity.ID.String())
+	case domain.PayoutStatusSucceeded:
+		contractAmount = payoutInt64Pointer(151500)
+		creditedAmount = payoutInt64Pointer(150000)
+		requestID = payoutStringPointer("request-" + activity.ID.String())
+		paymentID = payoutStringPointer("payment-" + activity.ID.String())
+	case domain.PayoutStatusNotPaid:
+		failureReason = payoutFailureReasonPointer(domain.PayoutFailureProviderRefused)
+		providerCode = payoutStringPointer("payment_refused")
+	}
+
 	_, err := pool.Exec(ctx, `
-		INSERT INTO payouts (activity_id, status, amount_kopecks, next_attempt_at)
-		VALUES ($1, $2, $3, $4)
-	`, activity.ID, status, int64(150000), nextAttemptAt)
+		INSERT INTO payouts (
+			activity_id,
+			status,
+			amount_kopecks,
+			contract_amount_kopecks,
+			credited_amount_kopecks,
+			request_id,
+			payment_id,
+			failure_reason,
+			provider_error_code,
+			next_attempt_at
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+	`, activity.ID, status, int64(150000), contractAmount, creditedAmount, requestID, paymentID, failureReason, providerCode, nextAttemptAt)
 	if err != nil {
 		t.Fatalf("insert payout: %v", err)
 	}
