@@ -56,3 +56,39 @@ func TestRequestLoggingMiddlewareUsesErrorLevelForServerError(t *testing.T) {
 		t.Errorf("level = %v, want ERROR", record["level"])
 	}
 }
+
+func TestRequestLoggingMiddlewareUsesDebugLevelForSuccessfulHealthChecks(t *testing.T) {
+	var output bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&output, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	handler := (&Handler{logger: logger}).logRequests(mux)
+
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/ready", nil))
+
+	var record map[string]any
+	if err := json.Unmarshal(output.Bytes(), &record); err != nil {
+		t.Fatalf("decode JSON log: %v", err)
+	}
+	if record["level"] != "DEBUG" {
+		t.Errorf("level = %v, want DEBUG", record["level"])
+	}
+}
+
+func TestRequestLoggingMiddlewareUsesDebugLevelForUnknownRoute(t *testing.T) {
+	var output bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&output, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	handler := (&Handler{logger: logger}).logRequests(http.NewServeMux())
+
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/wp-admin/setup.php", nil))
+
+	var record map[string]any
+	if err := json.Unmarshal(output.Bytes(), &record); err != nil {
+		t.Fatalf("decode JSON log: %v", err)
+	}
+	if record["level"] != "DEBUG" {
+		t.Errorf("level = %v, want DEBUG", record["level"])
+	}
+}

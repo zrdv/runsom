@@ -99,7 +99,7 @@ services:
     labels:
       traefik.enable: "true"
       traefik.docker.network: proxy
-      traefik.http.routers.runsom.rule: Host(`runsom.terminalka.org`)
+      traefik.http.routers.runsom.rule: Host(`runsom.terminalka.org`) && (PathPrefix(`/api/v1/`) || Path(`/health`) || Path(`/ready`))
       traefik.http.routers.runsom.entrypoints: websecure
       traefik.http.routers.runsom.tls.certresolver: letsencrypt
       traefik.http.routers.runsom.middlewares: runsom-security
