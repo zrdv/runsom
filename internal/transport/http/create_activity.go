@@ -44,9 +44,11 @@ func (h *Handler) CreateActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		h.logger.ErrorContext(r.Context(), "submit activity failed", "activity_id", activity.ID, "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Internal server error")
 		return
 	}
+	h.logger.InfoContext(r.Context(), "activity submitted", "activity_id", receipt.ID, "activity_status", receipt.Status)
 
 	writeJSON(w, http.StatusAccepted, createActivityResponse{
 		ActivityID: receipt.ID,

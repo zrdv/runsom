@@ -48,7 +48,7 @@ func TestHandlerCreateActivity(t *testing.T) {
 		},
 	}
 
-	handler := NewHandler(submitter, unexpectedActivityGetter(t))
+	handler := NewHandler(submitter, unexpectedActivityGetter(t), nil)
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/activities", strings.NewReader(validCreateActivityJSON(activityID, 1)))
 	response := httptest.NewRecorder()
 
@@ -173,7 +173,7 @@ func TestHandlerCreateActivityErrors(t *testing.T) {
 				},
 			}
 
-			handler := NewHandler(submitter, unexpectedActivityGetter(t))
+			handler := NewHandler(submitter, unexpectedActivityGetter(t), nil)
 			request := httptest.NewRequest(tt.method, "/api/v1/activities", strings.NewReader(tt.body))
 			response := httptest.NewRecorder()
 
@@ -230,7 +230,7 @@ func TestHandlerGetActivity(t *testing.T) {
 		},
 	}
 
-	handler := NewHandler(unexpectedActivitySubmitter(t), getter)
+	handler := NewHandler(unexpectedActivitySubmitter(t), getter, nil)
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/activities/"+activityID.String(), nil)
 	response := httptest.NewRecorder()
 
@@ -311,7 +311,7 @@ func TestHandlerGetActivityIncludesPayout(t *testing.T) {
 		},
 	}
 
-	handler := NewHandler(unexpectedActivitySubmitter(t), getter)
+	handler := NewHandler(unexpectedActivitySubmitter(t), getter, nil)
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/activities/"+activityID.String(), nil)
 	response := httptest.NewRecorder()
 
@@ -390,7 +390,7 @@ func TestHandlerGetActivityErrors(t *testing.T) {
 				},
 			}
 
-			handler := NewHandler(unexpectedActivitySubmitter(t), getter)
+			handler := NewHandler(unexpectedActivitySubmitter(t), getter, nil)
 			request := httptest.NewRequest(http.MethodGet, tt.path, nil)
 			response := httptest.NewRecorder()
 

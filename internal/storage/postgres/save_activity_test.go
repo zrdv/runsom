@@ -27,7 +27,7 @@ func TestProcessActivityWithPostgres(t *testing.T) {
 	t.Cleanup(pool.Close)
 
 	store := NewActivityStore(pool)
-	processor := application.NewProcessActivity(store)
+	processor := application.NewProcessActivity(store, nil)
 	startedAt := time.Date(2026, time.August, 21, 8, 0, 0, 0, time.UTC)
 
 	tests := []struct {

@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -12,6 +12,7 @@ import (
 
 	"github.com/zrdv/runsom/internal/application"
 	"github.com/zrdv/runsom/internal/config"
+	"github.com/zrdv/runsom/internal/observability"
 	"github.com/zrdv/runsom/internal/provider/yoomoney"
 	"github.com/zrdv/runsom/internal/storage/postgres"
 	httptransport "github.com/zrdv/runsom/internal/transport/http"
@@ -19,17 +20,28 @@ import (
 )
 
 func main() {
+	logLevel, err := config.LoadLogLevel()
+	if err != nil {
+		logger := observability.NewJSONLogger(os.Stdout, slog.LevelInfo)
+		logger.Error("load logging configuration", "error", err)
+		os.Exit(1)
+	}
+	logger := observability.NewJSONLogger(os.Stdout, logLevel)
+	slog.SetDefault(logger)
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	databaseURL := os.Getenv("DATABASE_URL")
 	if databaseURL == "" {
-		log.Fatal("DATABASE_URL is required")
+		logger.Error("startup failed", "error", "DATABASE_URL is required")
+		os.Exit(1)
 	}
 
 	yooMoneyConfig, err := config.LoadYooMoney()
 	if err != nil {
-		log.Fatal(err)
+		logger.Error("startup failed", "component", "yoomoney_config", "error", err)
+		os.Exit(1)
 	}
 
 	yooMoneyClient, err := yoomoney.NewClient(
@@ -38,27 +50,29 @@ func main() {
 		yooMoneyConfig.TargetAccount,
 	)
 	if err != nil {
-		log.Fatal(err)
+		logger.Error("startup failed", "component", "yoomoney_client", "error", err)
+		os.Exit(1)
 	}
 
 	pool, err := postgres.Open(ctx, databaseURL)
 	if err != nil {
-		log.Fatal(err)
+		logger.Error("startup failed", "component", "postgres", "error", err)
+		os.Exit(1)
 	}
 	defer pool.Close()
 
-	log.Println("connected to PostgreSQL")
+	logger.Info("postgres connected")
 
 	activityStore := postgres.NewActivityStore(pool)
 	submitActivity := application.NewSubmitActivity(activityStore)
 	getActivity := application.NewGetActivity(activityStore)
 
-	processActivity := application.NewProcessActivity(activityStore)
+	processActivity := application.NewProcessActivity(activityStore, logger)
 	activityWorker := worker.NewActivityWorker(activityStore, processActivity)
-	processPayout := application.NewProcessPayout(activityStore, yooMoneyClient)
+	processPayout := application.NewProcessPayout(activityStore, yooMoneyClient, logger)
 	payoutWorker := worker.NewPayoutWorker(activityStore, processPayout)
 
-	handler := httptransport.NewHandler(submitActivity, getActivity)
+	handler := httptransport.NewHandler(submitActivity, getActivity, logger)
 	server := &http.Server{
 		Addr:              ":8080",
 		Handler:           handler.Routes(),
@@ -66,8 +80,8 @@ func main() {
 	}
 
 	workersDone := make(chan struct{}, 2)
-	startWorker(ctx, stop, workersDone, "activity", activityWorker.Run)
-	startWorker(ctx, stop, workersDone, "payout", payoutWorker.Run)
+	startWorker(ctx, stop, workersDone, logger, "activity", activityWorker.Run)
+	startWorker(ctx, stop, workersDone, logger, "payout", payoutWorker.Run)
 
 	shutdownDone := make(chan struct{})
 
@@ -76,17 +90,17 @@ func main() {
 
 		<-ctx.Done()
 
-		log.Println("shutting down HTTP server")
+		logger.Info("http server shutting down")
 
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 
 		if err := server.Shutdown(shutdownCtx); err != nil {
-			log.Printf("shutdown HTTP server: %v", err)
+			logger.Error("http server shutdown failed", "error", err)
 		}
 	}()
 
-	log.Println("HTTP server listening on :8080")
+	logger.Info("http server started", "address", server.Addr)
 	serverErr := server.ListenAndServe()
 
 	stop()
@@ -95,23 +109,24 @@ func main() {
 	<-shutdownDone
 
 	if serverErr != nil && !errors.Is(serverErr, http.ErrServerClosed) {
-		log.Printf("HTTP server stopped with error: %v", serverErr)
+		logger.Error("http server stopped with error", "error", serverErr)
 	}
 
-	log.Println("Runsom stopped")
+	logger.Info("runsom stopped")
 }
 
-func startWorker(ctx context.Context, stop context.CancelFunc, done chan<- struct{}, name string, run func(context.Context) error) {
+func startWorker(ctx context.Context, stop context.CancelFunc, done chan<- struct{}, logger *slog.Logger, name string, run func(context.Context) error) {
 	go func() {
 		defer func() { done <- struct{}{} }()
+		workerLogger := logger.With("worker", name)
 
-		log.Printf("%s worker started", name)
+		workerLogger.InfoContext(ctx, "worker started")
 
 		if err := run(ctx); err != nil {
-			log.Printf("%s worker stopped with error: %v", name, err)
+			workerLogger.ErrorContext(ctx, "worker stopped with error", "error", err)
 			stop()
 		}
 
-		log.Printf("%s worker stopped", name)
+		workerLogger.InfoContext(ctx, "worker stopped")
 	}()
 }

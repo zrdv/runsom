@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
+	"log/slog"
 	"testing"
 	"time"
 )
@@ -13,7 +15,7 @@ func TestStartWorkerStopsProcessAfterWorkerError(t *testing.T) {
 	done := make(chan struct{}, 1)
 	wantErr := errors.New("worker failed")
 
-	startWorker(ctx, stop, done, "test", func(context.Context) error {
+	startWorker(ctx, stop, done, testMainLogger(), "test", func(context.Context) error {
 		return wantErr
 	})
 
@@ -35,7 +37,7 @@ func TestStartWorkerReportsCleanCompletionWithoutStoppingProcess(t *testing.T) {
 	defer stop()
 	done := make(chan struct{}, 1)
 
-	startWorker(ctx, stop, done, "test", func(context.Context) error {
+	startWorker(ctx, stop, done, testMainLogger(), "test", func(context.Context) error {
 		return nil
 	})
 
@@ -48,4 +50,8 @@ func TestStartWorkerReportsCleanCompletionWithoutStoppingProcess(t *testing.T) {
 	if ctx.Err() != nil {
 		t.Errorf("process context error = %v, want active context", ctx.Err())
 	}
+}
+
+func testMainLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
