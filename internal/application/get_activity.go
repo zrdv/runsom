@@ -14,7 +14,18 @@ type ActivityDetails struct {
 	ServerActiveDurationSeconds *int64
 	Decision                    *domain.ActivityDecision
 	RewardAmountKopecks         *int64
+	Payout                      *ActivityPayoutDetails
 	ReceivedAt                  time.Time
+}
+
+// ActivityPayoutDetails содержит публичное состояние выплаты, связанной с
+// принятой активностью. Технические идентификаторы провайдера здесь намеренно
+// не раскрываются.
+type ActivityPayoutDetails struct {
+	Status                domain.PayoutStatus
+	AmountKopecks         int64
+	CreditedAmountKopecks *int64
+	FailureReason         *domain.PayoutFailureReason
 }
 
 type ActivityReader interface {

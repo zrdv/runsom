@@ -278,6 +278,71 @@ func TestHandlerGetActivity(t *testing.T) {
 	if got.RewardAmountKopecks == nil || *got.RewardAmountKopecks != rewardAmount {
 		t.Errorf("reward_amount_kopecks = %v, want %d", got.RewardAmountKopecks, rewardAmount)
 	}
+	if got.Payout != nil {
+		t.Errorf("payout = %+v, want nil", got.Payout)
+	}
+}
+
+func TestHandlerGetActivityIncludesPayout(t *testing.T) {
+	activityID := uuid.New()
+	startedAt := time.Date(2026, time.August, 24, 10, 0, 0, 0, time.UTC)
+	serverDuration := int64(6000)
+	decision := domain.ActivityAccepted
+	creditedAmount := int64(10000)
+
+	getter := fakeActivityGetter{
+		execute: func(context.Context, uuid.UUID) (application.ActivityDetails, error) {
+			return application.ActivityDetails{
+				Activity: domain.Activity{
+					ID:         activityID,
+					StartedAt:  startedAt,
+					FinishedAt: startedAt.Add(100 * time.Minute),
+					Steps:      7000,
+				},
+				Status:                      domain.ActivityStatusAccepted,
+				ServerActiveDurationSeconds: &serverDuration,
+				Decision:                    &decision,
+				Payout: &application.ActivityPayoutDetails{
+					Status:                domain.PayoutStatusSucceeded,
+					AmountKopecks:         10000,
+					CreditedAmountKopecks: &creditedAmount,
+				},
+			}, nil
+		},
+	}
+
+	handler := NewHandler(unexpectedActivitySubmitter(t), getter)
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/activities/"+activityID.String(), nil)
+	response := httptest.NewRecorder()
+
+	handler.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusOK, response.Body.String())
+	}
+
+	var got getActivityResponse
+	if err := json.NewDecoder(response.Body).Decode(&got); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if got.Status != domain.ActivityStatusAccepted {
+		t.Errorf("activity status = %q, want accepted", got.Status)
+	}
+	if got.Payout == nil {
+		t.Fatal("payout = nil, want succeeded payout")
+	}
+	if got.Payout.Status != domain.PayoutStatusSucceeded {
+		t.Errorf("payout status = %q, want succeeded", got.Payout.Status)
+	}
+	if got.Payout.AmountKopecks != 10000 {
+		t.Errorf("payout amount = %d, want 10000", got.Payout.AmountKopecks)
+	}
+	if got.Payout.CreditedAmountKopecks == nil || *got.Payout.CreditedAmountKopecks != 10000 {
+		t.Errorf("credited amount = %v, want 10000", got.Payout.CreditedAmountKopecks)
+	}
+	if got.Payout.FailureReason != nil {
+		t.Errorf("failure reason = %q, want nil", *got.Payout.FailureReason)
+	}
 }
 
 func TestHandlerGetActivityErrors(t *testing.T) {
