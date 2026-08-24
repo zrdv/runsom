@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/zrdv/runsom/internal/application"
+	"github.com/zrdv/runsom/internal/config"
+	"github.com/zrdv/runsom/internal/provider/yoomoney"
 	"github.com/zrdv/runsom/internal/storage/postgres"
 	httptransport "github.com/zrdv/runsom/internal/transport/http"
 	"github.com/zrdv/runsom/internal/worker"
@@ -23,6 +25,20 @@ func main() {
 	databaseURL := os.Getenv("DATABASE_URL")
 	if databaseURL == "" {
 		log.Fatal("DATABASE_URL is required")
+	}
+
+	yooMoneyConfig, err := config.LoadYooMoney()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	yooMoneyClient, err := yoomoney.NewClient(
+		&http.Client{Timeout: 35 * time.Second},
+		yooMoneyConfig.AccessToken,
+		yooMoneyConfig.TargetAccount,
+	)
+	if err != nil {
+		log.Fatal(err)
 	}
 
 	pool, err := postgres.Open(ctx, databaseURL)
@@ -39,6 +55,8 @@ func main() {
 
 	processActivity := application.NewProcessActivity(activityStore)
 	activityWorker := worker.NewActivityWorker(activityStore, processActivity)
+	processPayout := application.NewProcessPayout(activityStore, yooMoneyClient)
+	payoutWorker := worker.NewPayoutWorker(activityStore, processPayout)
 
 	handler := httptransport.NewHandler(submitActivity, getActivity)
 	server := &http.Server{
@@ -47,20 +65,9 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	workerDone := make(chan struct{})
-
-	go func() {
-		defer close(workerDone)
-
-		log.Println("activity worker started")
-
-		if err := activityWorker.Run(ctx); err != nil {
-			log.Printf("activity worker stopped with error: %v", err)
-			stop()
-		}
-
-		log.Println("activity worker stopped")
-	}()
+	workersDone := make(chan struct{}, 2)
+	startWorker(ctx, stop, workersDone, "activity", activityWorker.Run)
+	startWorker(ctx, stop, workersDone, "payout", payoutWorker.Run)
 
 	shutdownDone := make(chan struct{})
 
@@ -83,7 +90,8 @@ func main() {
 	serverErr := server.ListenAndServe()
 
 	stop()
-	<-workerDone
+	<-workersDone
+	<-workersDone
 	<-shutdownDone
 
 	if serverErr != nil && !errors.Is(serverErr, http.ErrServerClosed) {
@@ -91,4 +99,19 @@ func main() {
 	}
 
 	log.Println("Runsom stopped")
+}
+
+func startWorker(ctx context.Context, stop context.CancelFunc, done chan<- struct{}, name string, run func(context.Context) error) {
+	go func() {
+		defer func() { done <- struct{}{} }()
+
+		log.Printf("%s worker started", name)
+
+		if err := run(ctx); err != nil {
+			log.Printf("%s worker stopped with error: %v", name, err)
+			stop()
+		}
+
+		log.Printf("%s worker stopped", name)
+	}()
 }
