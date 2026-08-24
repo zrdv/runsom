@@ -9,6 +9,7 @@
 5. `04_RUNSOM_YOOMONEY_WALLET_API_CONTRACT.md` — реализованный контракт OAuth и реального перевода через API кошелька ЮMoney.
 6. `05_RUNSOM_DEPLOYMENT.md` — production Compose, Traefik, secrets и деплой через Gitea.
 7. `06_RUNSOM_TRACKER_API.md` — полный внешний контракт и правила интеграции Tracker с Backend.
+8. `TODO.md` — приоритетный технический backlog и зафиксированные направления будущего API.
 
 `RUNSOM_ALL_IN_ONE.md` оставлен только как указатель для совместимости со старыми ссылками и не является самостоятельной спецификацией.
 
@@ -20,7 +21,8 @@
 - для бэкенда, БД и Docker — architecture and ops;
 - для платёжного адаптера — YooMoney Wallet API contract;
 - для VPS — production deployment;
-- для реализации Tracker — Tracker API contract.
+- для реализации Tracker — Tracker API contract;
+- для выбора следующей задачи — технический backlog.
 
 Важный принцип: текущий MVP использует `activity`, JSON в `snake_case` и
 реальную выплату через отдельный payout. Не расширять архитектуру без реальной
