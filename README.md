@@ -9,7 +9,8 @@
 - [API-контракт](docs/02_RUNSOM_API_CONTRACT.md);
 - [архитектура и эксплуатация](docs/03_RUNSOM_BACKEND_ARCHITECTURE_AND_OPS.md);
 - [контракт Wallet API ЮMoney](docs/04_RUNSOM_YOOMONEY_WALLET_API_CONTRACT.md);
-- [production-развёртывание](docs/05_RUNSOM_DEPLOYMENT.md).
+- [production-развёртывание](docs/05_RUNSOM_DEPLOYMENT.md);
+- [полный API-контракт для Tracker](docs/06_RUNSOM_TRACKER_API.md).
 
 Локальный PostgreSQL:
 
