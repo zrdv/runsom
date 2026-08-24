@@ -31,6 +31,7 @@ func TestLoadAPIBearerTokenRejectsWeakOrInvalidToken(t *testing.T) {
 		{name: "contains whitespace", token: strings.Repeat("a", 16) + " " + strings.Repeat("a", 16), wantError: "RFC 6750"},
 		{name: "contains colon", token: strings.Repeat("a", 31) + ":", wantError: "RFC 6750"},
 		{name: "contains non-trailing padding", token: strings.Repeat("a", 16) + "=" + strings.Repeat("a", 16), wantError: "RFC 6750"},
+		{name: "contains only padding", token: strings.Repeat("=", 32), wantError: "RFC 6750"},
 	}
 
 	for _, tt := range tests {

@@ -38,8 +38,12 @@ func LoadAPIBearerToken() (string, error) {
 
 func isBearerToken(token string) bool {
 	paddingStarted := false
+	hasValue := false
 	for _, character := range token {
 		if character == '=' {
+			if !hasValue {
+				return false
+			}
 			paddingStarted = true
 			continue
 		}
@@ -50,6 +54,7 @@ func isBearerToken(token string) bool {
 		if paddingStarted || !allowed {
 			return false
 		}
+		hasValue = true
 	}
-	return true
+	return hasValue
 }
