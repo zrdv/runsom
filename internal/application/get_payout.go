@@ -35,14 +35,14 @@ type PayoutDetails struct {
 
 	// FailureReason содержит нормализованную внутреннюю причину,
 	// по которой Runsom окончательно отказался от выплаты.
-	FailureReason *string
+	FailureReason *domain.PayoutFailureReason
 
 	// ProviderErrorCode содержит исходный код ошибки платёжного
 	// провайдера и сохраняется для диагностики.
 	ProviderErrorCode *string
 
-	// ProcessAttempts содержит общее количество обращений процессора
-	// выплаты к платёжному провайдеру.
+	// ProcessAttempts содержит количество зафиксированных попыток
+	// обращения процессора выплаты к платёжному провайдеру.
 	ProcessAttempts int
 
 	// NextAttemptAt задаёт момент, не раньше которого выплату

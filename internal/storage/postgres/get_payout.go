@@ -39,6 +39,7 @@ func (s *ActivityStore) GetPayout(ctx context.Context, activityID uuid.UUID) (ap
 		status                string
 		contractAmountKopecks pgtype.Int8
 		creditedAmountKopecks pgtype.Int8
+		failureReason         pgtype.Text
 	)
 
 	err := s.pool.QueryRow(ctx, query, activityID).Scan(
@@ -49,7 +50,7 @@ func (s *ActivityStore) GetPayout(ctx context.Context, activityID uuid.UUID) (ap
 		&creditedAmountKopecks,
 		&details.RequestID,
 		&details.PaymentID,
-		&details.FailureReason,
+		&failureReason,
 		&details.ProviderErrorCode,
 		&details.ProcessAttempts,
 		&details.NextAttemptAt,
@@ -74,6 +75,11 @@ func (s *ActivityStore) GetPayout(ctx context.Context, activityID uuid.UUID) (ap
 	if creditedAmountKopecks.Valid {
 		value := creditedAmountKopecks.Int64
 		details.CreditedAmountKopecks = &value
+	}
+
+	if failureReason.Valid {
+		value := domain.PayoutFailureReason(failureReason.String)
+		details.FailureReason = &value
 	}
 
 	return details, nil

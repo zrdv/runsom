@@ -38,7 +38,7 @@ func TestActivityStoreGetPayout(t *testing.T) {
 		creditedAmountKopecks *int64
 		requestID             *string
 		paymentID             *string
-		failureReason         *string
+		failureReason         *domain.PayoutFailureReason
 		providerErrorCode     *string
 		processAttempts       int
 	}{
@@ -60,7 +60,7 @@ func TestActivityStoreGetPayout(t *testing.T) {
 			status:                domain.PayoutStatusNotPaid,
 			contractAmountKopecks: payoutInt64Pointer(151500),
 			requestID:             payoutStringPointer("request-refused"),
-			failureReason:         payoutStringPointer("insufficient_funds"),
+			failureReason:         payoutFailureReasonPointer(domain.PayoutFailureInsufficientFunds),
 			providerErrorCode:     payoutStringPointer("not_enough_funds"),
 			processAttempts:       2,
 		},
@@ -129,7 +129,7 @@ func TestActivityStoreGetPayout(t *testing.T) {
 			assertPayoutOptionalInt64(t, "credited amount", got.CreditedAmountKopecks, tt.creditedAmountKopecks)
 			assertPayoutOptionalString(t, "request ID", got.RequestID, tt.requestID)
 			assertPayoutOptionalString(t, "payment ID", got.PaymentID, tt.paymentID)
-			assertPayoutOptionalString(t, "failure reason", got.FailureReason, tt.failureReason)
+			assertPayoutOptionalFailureReason(t, got.FailureReason, tt.failureReason)
 			assertPayoutOptionalString(t, "provider error code", got.ProviderErrorCode, tt.providerErrorCode)
 
 			if got.ProcessAttempts != tt.processAttempts {
@@ -182,6 +182,10 @@ func payoutStringPointer(value string) *string {
 	return &value
 }
 
+func payoutFailureReasonPointer(value domain.PayoutFailureReason) *domain.PayoutFailureReason {
+	return &value
+}
+
 func assertPayoutOptionalInt64(t *testing.T, name string, got *int64, want *int64) {
 	t.Helper()
 
@@ -215,5 +219,23 @@ func assertPayoutOptionalString(t *testing.T, name string, got *string, want *st
 	}
 	if *got != *want {
 		t.Errorf("%s = %q, want %q", name, *got, *want)
+	}
+}
+
+func assertPayoutOptionalFailureReason(t *testing.T, got *domain.PayoutFailureReason, want *domain.PayoutFailureReason) {
+	t.Helper()
+
+	if want == nil {
+		if got != nil {
+			t.Errorf("failure reason = %q, want nil", *got)
+		}
+		return
+	}
+	if got == nil {
+		t.Errorf("failure reason = nil, want %q", *want)
+		return
+	}
+	if *got != *want {
+		t.Errorf("failure reason = %q, want %q", *got, *want)
 	}
 }
