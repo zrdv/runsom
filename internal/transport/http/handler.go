@@ -2,6 +2,8 @@ package httptransport
 
 import (
 	"context"
+	"io"
+	"log/slog"
 
 	"github.com/google/uuid"
 	"github.com/zrdv/runsom/internal/application"
@@ -19,11 +21,16 @@ type ActivityGetter interface {
 type Handler struct {
 	submitActivity ActivitySubmitter
 	getActivity    ActivityGetter
+	logger         *slog.Logger
 }
 
-func NewHandler(submitActivity ActivitySubmitter, getActivity ActivityGetter) *Handler {
+func NewHandler(submitActivity ActivitySubmitter, getActivity ActivityGetter, logger *slog.Logger) *Handler {
+	if logger == nil {
+		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
 	return &Handler{
 		submitActivity: submitActivity,
 		getActivity:    getActivity,
+		logger:         logger,
 	}
 }

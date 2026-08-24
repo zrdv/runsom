@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -30,12 +31,14 @@ type ProcessPayoutStore interface {
 type ProcessPayout struct {
 	payouts  ProcessPayoutStore
 	provider PayoutProvider
+	logger   *slog.Logger
 }
 
-func NewProcessPayout(payouts ProcessPayoutStore, provider PayoutProvider) ProcessPayout {
+func NewProcessPayout(payouts ProcessPayoutStore, provider PayoutProvider, logger *slog.Logger) ProcessPayout {
 	return ProcessPayout{
 		payouts:  payouts,
 		provider: provider,
+		logger:   loggerOrDiscard(logger),
 	}
 }
 
@@ -60,6 +63,9 @@ func (uc ProcessPayout) preparePayout(ctx context.Context, details PayoutDetails
 	result, providerErr := uc.provider.PreparePayout(ctx, payout.ActivityID, payout.AmountKopecks)
 	if providerErr != nil {
 		scheduleErr := uc.payouts.SchedulePayoutPreparationRetry(ctx, payout.ActivityID, defaultPayoutRetryDelay)
+		if scheduleErr == nil {
+			uc.logPayoutRetry(ctx, payout.ActivityID, "prepare", defaultPayoutRetryDelay, providerErr)
+		}
 		return joinPayoutErrors(fmt.Errorf("prepare payout with provider: %w", providerErr), scheduleErr)
 	}
 
@@ -72,17 +78,32 @@ func (uc ProcessPayout) preparePayout(ctx context.Context, details PayoutDetails
 			return uc.scheduleMalformedPreparation(ctx, payout.ActivityID, "contract amount is less than payout amount")
 		}
 
-		return uc.payouts.MarkPayoutPrepared(ctx, payout.ActivityID, result.RequestID, result.ContractAmountKopecks)
+		if err := uc.payouts.MarkPayoutPrepared(ctx, payout.ActivityID, result.RequestID, result.ContractAmountKopecks); err != nil {
+			return err
+		}
+		uc.logger.InfoContext(ctx, "payout prepared",
+			"activity_id", payout.ActivityID,
+			"payout_status", domain.PayoutStatusPrepared,
+			"amount_kopecks", payout.AmountKopecks,
+			"contract_amount_kopecks", result.ContractAmountKopecks,
+		)
+		return nil
 
 	case PreparePayoutStatusRefused:
 		if result.Retryable {
-			return uc.payouts.SchedulePayoutPreparationRetry(ctx, payout.ActivityID, defaultPayoutRetryDelay)
+			if err := uc.payouts.SchedulePayoutPreparationRetry(ctx, payout.ActivityID, defaultPayoutRetryDelay); err != nil {
+				return err
+			}
+			uc.logPayoutRetry(ctx, payout.ActivityID, "prepare", defaultPayoutRetryDelay, nil,
+				"provider_error_code", result.ProviderErrorCode,
+			)
+			return nil
 		}
 		if result.FailureReason == "" || result.ProviderErrorCode == "" {
 			return uc.scheduleMalformedPreparation(ctx, payout.ActivityID, "terminal refusal has no failure details")
 		}
 
-		return uc.payouts.MarkPayoutNotPaid(ctx, payout.ActivityID, result.FailureReason, result.ProviderErrorCode)
+		return uc.markPayoutNotPaid(ctx, payout.ActivityID, result.FailureReason, result.ProviderErrorCode)
 
 	default:
 		return uc.scheduleMalformedPreparation(ctx, payout.ActivityID, fmt.Sprintf("unknown status %q", result.Status))
@@ -98,6 +119,9 @@ func (uc ProcessPayout) payPayout(ctx context.Context, details PayoutDetails) er
 	result, providerErr := uc.provider.PayPayout(ctx, *details.RequestID)
 	if providerErr != nil {
 		scheduleErr := uc.payouts.SchedulePayoutPaymentRetry(ctx, payout.ActivityID, defaultPayoutRetryDelay)
+		if scheduleErr == nil {
+			uc.logPayoutRetry(ctx, payout.ActivityID, "pay", defaultPayoutRetryDelay, providerErr)
+		}
 		return joinPayoutErrors(fmt.Errorf("pay payout with provider: %w", providerErr), scheduleErr)
 	}
 
@@ -110,17 +134,31 @@ func (uc ProcessPayout) payPayout(ctx context.Context, details PayoutDetails) er
 			return uc.scheduleMalformedPayment(ctx, payout.ActivityID, result.RetryAfter, "credited amount differs from payout amount")
 		}
 
-		return uc.payouts.MarkPayoutSucceeded(ctx, payout.ActivityID, result.PaymentID, result.CreditedAmountKopecks)
+		if err := uc.payouts.MarkPayoutSucceeded(ctx, payout.ActivityID, result.PaymentID, result.CreditedAmountKopecks); err != nil {
+			return err
+		}
+		uc.logger.InfoContext(ctx, "payout succeeded",
+			"activity_id", payout.ActivityID,
+			"payout_status", domain.PayoutStatusSucceeded,
+			"amount_kopecks", payout.AmountKopecks,
+			"credited_amount_kopecks", result.CreditedAmountKopecks,
+		)
+		return nil
 
 	case PayPayoutStatusRefused:
 		if result.FailureReason == "" || result.ProviderErrorCode == "" {
 			return uc.scheduleMalformedPayment(ctx, payout.ActivityID, result.RetryAfter, "refusal has no failure details")
 		}
 
-		return uc.payouts.MarkPayoutNotPaid(ctx, payout.ActivityID, result.FailureReason, result.ProviderErrorCode)
+		return uc.markPayoutNotPaid(ctx, payout.ActivityID, result.FailureReason, result.ProviderErrorCode)
 
 	case PayPayoutStatusInProgress, PayPayoutStatusUnknown:
-		return uc.payouts.SchedulePayoutPaymentRetry(ctx, payout.ActivityID, normalizedPayoutRetryDelay(result.RetryAfter))
+		retryAfter := normalizedPayoutRetryDelay(result.RetryAfter)
+		if err := uc.payouts.SchedulePayoutPaymentRetry(ctx, payout.ActivityID, retryAfter); err != nil {
+			return err
+		}
+		uc.logPayoutRetry(ctx, payout.ActivityID, "pay", retryAfter, nil)
+		return nil
 
 	default:
 		return uc.scheduleMalformedPayment(ctx, payout.ActivityID, result.RetryAfter, fmt.Sprintf("unknown status %q", result.Status))
@@ -130,13 +168,51 @@ func (uc ProcessPayout) payPayout(ctx context.Context, details PayoutDetails) er
 func (uc ProcessPayout) scheduleMalformedPreparation(ctx context.Context, activityID uuid.UUID, reason string) error {
 	responseErr := fmt.Errorf("prepare payout with provider: invalid response: %s", reason)
 	scheduleErr := uc.payouts.SchedulePayoutPreparationRetry(ctx, activityID, defaultPayoutRetryDelay)
+	if scheduleErr == nil {
+		uc.logPayoutRetry(ctx, activityID, "prepare", defaultPayoutRetryDelay, responseErr)
+	}
 	return joinPayoutErrors(responseErr, scheduleErr)
 }
 
 func (uc ProcessPayout) scheduleMalformedPayment(ctx context.Context, activityID uuid.UUID, retryAfter time.Duration, reason string) error {
 	responseErr := fmt.Errorf("pay payout with provider: invalid response: %s", reason)
-	scheduleErr := uc.payouts.SchedulePayoutPaymentRetry(ctx, activityID, normalizedPayoutRetryDelay(retryAfter))
+	normalizedRetryAfter := normalizedPayoutRetryDelay(retryAfter)
+	scheduleErr := uc.payouts.SchedulePayoutPaymentRetry(ctx, activityID, normalizedRetryAfter)
+	if scheduleErr == nil {
+		uc.logPayoutRetry(ctx, activityID, "pay", normalizedRetryAfter, responseErr)
+	}
 	return joinPayoutErrors(responseErr, scheduleErr)
+}
+
+func (uc ProcessPayout) markPayoutNotPaid(ctx context.Context, activityID uuid.UUID, failureReason domain.PayoutFailureReason, providerErrorCode string) error {
+	if err := uc.payouts.MarkPayoutNotPaid(ctx, activityID, failureReason, providerErrorCode); err != nil {
+		return err
+	}
+	uc.logger.WarnContext(ctx, "payout not paid",
+		"activity_id", activityID,
+		"payout_status", domain.PayoutStatusNotPaid,
+		"failure_reason", failureReason,
+		"provider_error_code", providerErrorCode,
+	)
+	return nil
+}
+
+func (uc ProcessPayout) logPayoutRetry(ctx context.Context, activityID uuid.UUID, step string, retryAfter time.Duration, processErr error, extraAttributes ...any) {
+	payoutStatus := domain.PayoutStatusProcessing
+	if step == "prepare" {
+		payoutStatus = domain.PayoutStatusPending
+	}
+	attributes := []any{
+		"activity_id", activityID,
+		"payout_status", payoutStatus,
+		"step", step,
+		"retry_after_ms", retryAfter.Milliseconds(),
+	}
+	if processErr != nil {
+		attributes = append(attributes, "error", processErr)
+	}
+	attributes = append(attributes, extraAttributes...)
+	uc.logger.WarnContext(ctx, "payout retry scheduled", attributes...)
 }
 
 func normalizedPayoutRetryDelay(retryAfter time.Duration) time.Duration {

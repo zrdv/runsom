@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,11 +26,13 @@ type ActivityProcessingStore interface {
 
 type ProcessActivity struct {
 	activities ActivityProcessingStore
+	logger     *slog.Logger
 }
 
-func NewProcessActivity(activities ActivityProcessingStore) ProcessActivity {
+func NewProcessActivity(activities ActivityProcessingStore, logger *slog.Logger) ProcessActivity {
 	return ProcessActivity{
 		activities: activities,
+		logger:     loggerOrDiscard(logger),
 	}
 }
 
@@ -54,9 +57,26 @@ func (uc ProcessActivity) Execute(ctx context.Context, activityID uuid.UUID) err
 			AmountKopecks: PayoutAmountKopecks,
 		}
 
-		return uc.activities.AcceptActivityAndCreatePayout(ctx, activityID, result, payout)
+		if err := uc.activities.AcceptActivityAndCreatePayout(ctx, activityID, result, payout); err != nil {
+			return err
+		}
+		uc.logger.InfoContext(ctx, "activity accepted",
+			"activity_id", activityID,
+			"decision", decision,
+			"active_duration_seconds", result.ServerActiveDurationSeconds,
+			"payout_amount_kopecks", payout.AmountKopecks,
+		)
+		return nil
 	}
 
 	result.Status = domain.ActivityStatusRejected
-	return uc.activities.SaveActivityResult(ctx, activityID, result)
+	if err := uc.activities.SaveActivityResult(ctx, activityID, result); err != nil {
+		return err
+	}
+	uc.logger.InfoContext(ctx, "activity rejected",
+		"activity_id", activityID,
+		"decision", decision,
+		"active_duration_seconds", result.ServerActiveDurationSeconds,
+	)
+	return nil
 }

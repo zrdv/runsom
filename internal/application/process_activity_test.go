@@ -62,7 +62,7 @@ func TestProcessActivityExecuteAcceptedCreatesPayout(t *testing.T) {
 		},
 	}
 
-	err := NewProcessActivity(store).Execute(context.Background(), activityID)
+	err := NewProcessActivity(store, nil).Execute(context.Background(), activityID)
 
 	if err != nil {
 		t.Fatalf("Execute() error = %v, want nil", err)
@@ -142,7 +142,7 @@ func TestProcessActivityExecuteRejectedSavesResultWithoutPayout(t *testing.T) {
 			tt.activity.ID = activityID
 			store := &fakeActivityProcessingStore{details: ActivityDetails{Activity: tt.activity}}
 
-			err := NewProcessActivity(store).Execute(context.Background(), activityID)
+			err := NewProcessActivity(store, nil).Execute(context.Background(), activityID)
 
 			if err != nil {
 				t.Fatalf("Execute() error = %v, want nil", err)
@@ -176,7 +176,7 @@ func TestProcessActivityExecuteGetError(t *testing.T) {
 	wantErr := errors.New("get activity failed")
 	store := &fakeActivityProcessingStore{getErr: wantErr}
 
-	err := NewProcessActivity(store).Execute(context.Background(), uuid.New())
+	err := NewProcessActivity(store, nil).Execute(context.Background(), uuid.New())
 
 	if !errors.Is(err, wantErr) {
 		t.Errorf("Execute() error = %v, want %v", err, wantErr)
@@ -208,7 +208,7 @@ func TestProcessActivityExecuteSaveRejectedError(t *testing.T) {
 		saveErr: wantErr,
 	}
 
-	err := NewProcessActivity(store).Execute(context.Background(), activityID)
+	err := NewProcessActivity(store, nil).Execute(context.Background(), activityID)
 
 	if !errors.Is(err, wantErr) {
 		t.Errorf("Execute() error = %v, want %v", err, wantErr)
@@ -237,7 +237,7 @@ func TestProcessActivityExecuteCreatePayoutError(t *testing.T) {
 		payErr: wantErr,
 	}
 
-	err := NewProcessActivity(store).Execute(context.Background(), activityID)
+	err := NewProcessActivity(store, nil).Execute(context.Background(), activityID)
 
 	if !errors.Is(err, wantErr) {
 		t.Errorf("Execute() error = %v, want %v", err, wantErr)

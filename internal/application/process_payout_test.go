@@ -104,7 +104,7 @@ func TestProcessPayoutPreparesPendingPayout(t *testing.T) {
 		ContractAmountKopecks: 151500,
 	}}
 
-	err := NewProcessPayout(store, provider).Execute(context.Background(), activityID)
+	err := NewProcessPayout(store, provider, nil).Execute(context.Background(), activityID)
 
 	if err != nil {
 		t.Fatalf("Execute() error = %v, want nil", err)
@@ -132,7 +132,7 @@ func TestProcessPayoutHandlesPreparationRefusal(t *testing.T) {
 		ProviderErrorCode: "not_enough_funds",
 	}}
 
-	err := NewProcessPayout(store, provider).Execute(context.Background(), activityID)
+	err := NewProcessPayout(store, provider, nil).Execute(context.Background(), activityID)
 
 	if err != nil {
 		t.Fatalf("Execute() error = %v, want nil", err)
@@ -154,7 +154,7 @@ func TestProcessPayoutRetriesRetryablePreparationRefusal(t *testing.T) {
 		Retryable:         true,
 	}}
 
-	err := NewProcessPayout(store, provider).Execute(context.Background(), activityID)
+	err := NewProcessPayout(store, provider, nil).Execute(context.Background(), activityID)
 
 	if err != nil {
 		t.Fatalf("Execute() error = %v, want nil", err)
@@ -168,7 +168,7 @@ func TestProcessPayoutSchedulesPreparationRetryAfterProviderError(t *testing.T) 
 	store := &fakeProcessPayoutStore{details: newProcessPayoutDetails(activityID, domain.PayoutStatusPending, nil)}
 	provider := &fakePayoutProvider{prepareErr: wantErr}
 
-	err := NewProcessPayout(store, provider).Execute(context.Background(), activityID)
+	err := NewProcessPayout(store, provider, nil).Execute(context.Background(), activityID)
 
 	if !errors.Is(err, wantErr) {
 		t.Errorf("Execute() error = %v, want provider error", err)
@@ -187,7 +187,7 @@ func TestProcessPayoutSchedulesPreparationRetryForMalformedSuccess(t *testing.T)
 		ContractAmountKopecks: 151500,
 	}}
 
-	err := NewProcessPayout(store, provider).Execute(context.Background(), activityID)
+	err := NewProcessPayout(store, provider, nil).Execute(context.Background(), activityID)
 
 	if err == nil || !strings.Contains(err.Error(), "empty request ID") {
 		t.Errorf("Execute() error = %v, want malformed response error", err)
@@ -208,7 +208,7 @@ func TestProcessPayoutPaysPreparedPayout(t *testing.T) {
 		CreditedAmountKopecks: 150000,
 	}}
 
-	err := NewProcessPayout(store, provider).Execute(context.Background(), activityID)
+	err := NewProcessPayout(store, provider, nil).Execute(context.Background(), activityID)
 
 	if err != nil {
 		t.Fatalf("Execute() error = %v, want nil", err)
@@ -234,7 +234,7 @@ func TestProcessPayoutHandlesPaymentRefusal(t *testing.T) {
 		ProviderErrorCode: "not_enough_funds",
 	}}
 
-	err := NewProcessPayout(store, provider).Execute(context.Background(), activityID)
+	err := NewProcessPayout(store, provider, nil).Execute(context.Background(), activityID)
 
 	if err != nil {
 		t.Fatalf("Execute() error = %v, want nil", err)
@@ -263,7 +263,7 @@ func TestProcessPayoutSchedulesPaymentRetry(t *testing.T) {
 			store := &fakeProcessPayoutStore{details: newProcessPayoutDetails(activityID, domain.PayoutStatusProcessing, &requestID)}
 			provider := &fakePayoutProvider{payResult: PayPayoutResult{Status: tt.status, RetryAfter: tt.retryAfter}}
 
-			err := NewProcessPayout(store, provider).Execute(context.Background(), activityID)
+			err := NewProcessPayout(store, provider, nil).Execute(context.Background(), activityID)
 
 			if err != nil {
 				t.Fatalf("Execute() error = %v, want nil", err)
@@ -280,7 +280,7 @@ func TestProcessPayoutSchedulesPaymentRetryAfterProviderError(t *testing.T) {
 	store := &fakeProcessPayoutStore{details: newProcessPayoutDetails(activityID, domain.PayoutStatusPrepared, &requestID)}
 	provider := &fakePayoutProvider{payErr: wantErr}
 
-	err := NewProcessPayout(store, provider).Execute(context.Background(), activityID)
+	err := NewProcessPayout(store, provider, nil).Execute(context.Background(), activityID)
 
 	if !errors.Is(err, wantErr) {
 		t.Errorf("Execute() error = %v, want provider error", err)
@@ -302,7 +302,7 @@ func TestProcessPayoutSchedulesPaymentRetryForMalformedSuccess(t *testing.T) {
 		RetryAfter:            30 * time.Second,
 	}}
 
-	err := NewProcessPayout(store, provider).Execute(context.Background(), activityID)
+	err := NewProcessPayout(store, provider, nil).Execute(context.Background(), activityID)
 
 	if err == nil || !strings.Contains(err.Error(), "credited amount differs") {
 		t.Errorf("Execute() error = %v, want malformed response error", err)
@@ -326,7 +326,7 @@ func TestProcessPayoutReturnsTransitionError(t *testing.T) {
 		ContractAmountKopecks: 151500,
 	}}
 
-	err := NewProcessPayout(store, provider).Execute(context.Background(), activityID)
+	err := NewProcessPayout(store, provider, nil).Execute(context.Background(), activityID)
 
 	if !errors.Is(err, wantErr) {
 		t.Errorf("Execute() error = %v, want transition error", err)
@@ -338,7 +338,7 @@ func TestProcessPayoutRejectsPaymentWithoutRequestID(t *testing.T) {
 	store := &fakeProcessPayoutStore{details: newProcessPayoutDetails(activityID, domain.PayoutStatusPrepared, nil)}
 	provider := &fakePayoutProvider{}
 
-	err := NewProcessPayout(store, provider).Execute(context.Background(), activityID)
+	err := NewProcessPayout(store, provider, nil).Execute(context.Background(), activityID)
 
 	if err == nil || !strings.Contains(err.Error(), "requires request ID") {
 		t.Errorf("Execute() error = %v, want request ID error", err)
@@ -357,7 +357,7 @@ func TestProcessPayoutReturnsGetAndStateErrors(t *testing.T) {
 
 	t.Run("get error", func(t *testing.T) {
 		store := &fakeProcessPayoutStore{getErr: wantErr}
-		err := NewProcessPayout(store, &fakePayoutProvider{}).Execute(context.Background(), activityID)
+		err := NewProcessPayout(store, &fakePayoutProvider{}, nil).Execute(context.Background(), activityID)
 		if !errors.Is(err, wantErr) {
 			t.Errorf("Execute() error = %v, want get error", err)
 		}
@@ -365,7 +365,7 @@ func TestProcessPayoutReturnsGetAndStateErrors(t *testing.T) {
 
 	t.Run("terminal status", func(t *testing.T) {
 		store := &fakeProcessPayoutStore{details: newProcessPayoutDetails(activityID, domain.PayoutStatusSucceeded, nil)}
-		err := NewProcessPayout(store, &fakePayoutProvider{}).Execute(context.Background(), activityID)
+		err := NewProcessPayout(store, &fakePayoutProvider{}, nil).Execute(context.Background(), activityID)
 		if err == nil || !strings.Contains(err.Error(), "not processable") {
 			t.Errorf("Execute() error = %v, want state error", err)
 		}
@@ -382,7 +382,7 @@ func TestProcessPayoutJoinsProviderAndRetryErrors(t *testing.T) {
 	}
 	provider := &fakePayoutProvider{prepareErr: providerErr}
 
-	err := NewProcessPayout(store, provider).Execute(context.Background(), activityID)
+	err := NewProcessPayout(store, provider, nil).Execute(context.Background(), activityID)
 
 	if !errors.Is(err, providerErr) || !errors.Is(err, storeErr) {
 		t.Errorf("Execute() error = %v, want both provider and store errors", err)

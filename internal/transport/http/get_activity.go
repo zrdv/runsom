@@ -43,6 +43,7 @@ func (h *Handler) GetActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		h.logger.ErrorContext(r.Context(), "get activity failed", "activity_id", activityID, "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Internal server error")
 		return
 	}
