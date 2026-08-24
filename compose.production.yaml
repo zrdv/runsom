@@ -1,0 +1,124 @@
+name: runsom
+
+x-logging: &default-logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-database-environment: &database-environment
+  DATABASE_HOST: postgres
+  DATABASE_PORT: "5432"
+  DATABASE_NAME: runsom
+  DATABASE_USER: runsom
+  DATABASE_PASSWORD_FILE: /run/secrets/postgres_password
+  DATABASE_SSLMODE: disable
+
+services:
+  postgres:
+    image: postgres:17.11-alpine3.24
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: runsom
+      POSTGRES_USER: runsom
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      - /srv/appdata/runsom/postgres:/var/lib/postgresql/data
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U runsom -d runsom"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    logging: *default-logging
+
+  migrate:
+    build:
+      context: .
+      target: migrations
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment: *database-environment
+    secrets:
+      - postgres_password
+    networks:
+      - backend
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+
+  app:
+    build:
+      context: .
+      target: app
+    restart: unless-stopped
+    init: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *database-environment
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      RUNSOM_API_TOKEN_FILE: /run/secrets/runsom_api_token
+      YOOMONEY_ACCESS_TOKEN_FILE: /run/secrets/yoomoney_access_token
+      YOOMONEY_TARGET_ACCOUNT: ${YOOMONEY_TARGET_ACCOUNT:?YOOMONEY_TARGET_ACCOUNT is required}
+      TZ: Europe/Moscow
+    secrets:
+      - postgres_password
+      - runsom_api_token
+      - yoomoney_access_token
+    networks:
+      - backend
+      - proxy
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 15s
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    logging: *default-logging
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: proxy
+      traefik.http.routers.runsom.rule: Host(`runsom.terminalka.org`)
+      traefik.http.routers.runsom.entrypoints: websecure
+      traefik.http.routers.runsom.tls.certresolver: letsencrypt
+      traefik.http.routers.runsom.middlewares: runsom-security
+      traefik.http.services.runsom.loadbalancer.server.port: "8080"
+      traefik.http.middlewares.runsom-security.headers.stsSeconds: "31536000"
+      traefik.http.middlewares.runsom-security.headers.contentTypeNosniff: "true"
+      traefik.http.middlewares.runsom-security.headers.frameDeny: "true"
+      traefik.http.middlewares.runsom-security.headers.referrerPolicy: no-referrer
+
+networks:
+  backend:
+    internal: true
+  proxy:
+    external: true
+
+secrets:
+  postgres_password:
+    file: ./secrets/postgres_password
+  runsom_api_token:
+    file: ./secrets/runsom_api_token
+  yoomoney_access_token:
+    file: ./secrets/yoomoney_access_token

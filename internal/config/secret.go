@@ -19,16 +19,15 @@ func readProtectedSecret(path string) (string, error) {
 		return "", fmt.Errorf("secret file %q is not a regular file", path)
 	}
 
-	// Обычные локальные файлы обязаны быть закрыты правами 0600/0700.
-	// Docker Compose монтирует разрешённый конкретному сервису secret в
-	// /run/secrets только для чтения, но внутри контейнера показывает mode 0444.
-	// В этом каталоге границей доступа служит сам контейнер, поэтому проверка
-	// host-прав здесь намеренно не применяется.
-	if filepath.Clean(filepath.Dir(path)) != dockerSecretsDirectory {
-		if info.Mode().Perm()&0o077 != 0 {
-			return "", fmt.Errorf("secret file %q is accessible by group or others; expected permissions 0600 or stricter", path)
-		}
+	if info.Mode().Perm()&0o077 != 0 {
+		return "", fmt.Errorf("secret file %q is accessible by group or others; expected permissions 0600 or stricter", path)
+	}
 
+	// Docker Compose монтирует разрешённые сервису файлы в синтетический
+	// /run/secrets. Сам каталог обычно имеет mode 0755, но в контейнер попадают
+	// только явно перечисленные read-only secrets, поэтому для него проверяются
+	// права файлов, а не общего каталога.
+	if filepath.Clean(filepath.Dir(path)) != dockerSecretsDirectory {
 		directoryInfo, err := os.Stat(filepath.Dir(path))
 		if err != nil {
 			return "", fmt.Errorf("inspect secret directory %q: %w", filepath.Dir(path), err)
