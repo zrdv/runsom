@@ -31,15 +31,16 @@ func TestProcessActivityWithPostgres(t *testing.T) {
 	startedAt := time.Date(2026, time.August, 21, 8, 0, 0, 0, time.UTC)
 
 	tests := []struct {
-		name         string
-		activity     domain.Activity
-		wantStatus   domain.ActivityStatus
-		wantDuration int64
-		wantDecision domain.ActivityDecision
-		wantReward   *int64
+		name             string
+		activity         domain.Activity
+		wantStatus       domain.ActivityStatus
+		wantDuration     int64
+		wantDecision     domain.ActivityDecision
+		wantPayout       bool
+		wantPayoutAmount int64
 	}{
 		{
-			name: "accepted activity is simulated",
+			name: "accepted activity creates pending payout",
 			activity: domain.Activity{
 				StartedAt:  startedAt,
 				FinishedAt: startedAt.Add(100 * time.Minute),
@@ -53,10 +54,11 @@ func TestProcessActivityWithPostgres(t *testing.T) {
 				DeviceTimeZone: "Europe/Moscow",
 				SchemaVersion:  1,
 			},
-			wantStatus:   domain.ActivityStatusSimulated,
-			wantDuration: 5700,
-			wantDecision: domain.ActivityAccepted,
-			wantReward:   rewardPointer(application.SimulatedRewardAmountKopecks),
+			wantStatus:       domain.ActivityStatusAccepted,
+			wantDuration:     5700,
+			wantDecision:     domain.ActivityAccepted,
+			wantPayout:       true,
+			wantPayoutAmount: 150000,
 		},
 		{
 			name: "short activity is rejected",
@@ -83,6 +85,9 @@ func TestProcessActivityWithPostgres(t *testing.T) {
 				cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 5*time.Second)
 				defer cleanupCancel()
 
+				if _, err := pool.Exec(cleanupCtx, "DELETE FROM payouts WHERE activity_id = $1", activityID); err != nil {
+					t.Errorf("delete test payout: %v", err)
+				}
 				if _, err := pool.Exec(cleanupCtx, "DELETE FROM activities WHERE id = $1", activityID); err != nil {
 					t.Errorf("delete test activity: %v", err)
 				}
@@ -116,7 +121,34 @@ func TestProcessActivityWithPostgres(t *testing.T) {
 			if *details.Decision != tt.wantDecision {
 				t.Errorf("decision = %q, want %q", *details.Decision, tt.wantDecision)
 			}
-			assertOptionalInt64(t, "reward amount", details.RewardAmountKopecks, tt.wantReward)
+			if details.RewardAmountKopecks != nil {
+				t.Errorf("reward amount = %d, want nil", *details.RewardAmountKopecks)
+			}
+
+			var payoutCount int
+			if err := pool.QueryRow(ctx, "SELECT count(*) FROM payouts WHERE activity_id = $1", activityID).Scan(&payoutCount); err != nil {
+				t.Fatalf("count payouts: %v", err)
+			}
+			if tt.wantPayout && payoutCount != 1 {
+				t.Fatalf("payout count = %d, want 1", payoutCount)
+			}
+			if !tt.wantPayout && payoutCount != 0 {
+				t.Fatalf("payout count = %d, want 0", payoutCount)
+			}
+
+			if tt.wantPayout {
+				var payoutStatus string
+				var payoutAmount int64
+				if err := pool.QueryRow(ctx, "SELECT status, amount_kopecks FROM payouts WHERE activity_id = $1", activityID).Scan(&payoutStatus, &payoutAmount); err != nil {
+					t.Fatalf("read payout: %v", err)
+				}
+				if payoutStatus != string(domain.PayoutStatusPending) {
+					t.Errorf("payout status = %q, want %q", payoutStatus, domain.PayoutStatusPending)
+				}
+				if payoutAmount != tt.wantPayoutAmount {
+					t.Errorf("payout amount = %d, want %d", payoutAmount, tt.wantPayoutAmount)
+				}
+			}
 
 			if err := processor.Execute(ctx, activityID); err == nil {
 				t.Fatal("processing an already processed activity succeeded, want an error")
@@ -129,7 +161,16 @@ func TestProcessActivityWithPostgres(t *testing.T) {
 			if detailsAfterRetry.Status != tt.wantStatus {
 				t.Errorf("status after retry = %q, want %q", detailsAfterRetry.Status, tt.wantStatus)
 			}
-			assertOptionalInt64(t, "reward amount after retry", detailsAfterRetry.RewardAmountKopecks, tt.wantReward)
+			if detailsAfterRetry.RewardAmountKopecks != nil {
+				t.Errorf("reward amount after retry = %d, want nil", *detailsAfterRetry.RewardAmountKopecks)
+			}
+
+			if err := pool.QueryRow(ctx, "SELECT count(*) FROM payouts WHERE activity_id = $1", activityID).Scan(&payoutCount); err != nil {
+				t.Fatalf("count payouts after retry: %v", err)
+			}
+			if tt.wantPayout && payoutCount != 1 {
+				t.Errorf("payout count after retry = %d, want 1", payoutCount)
+			}
 		})
 	}
 }
@@ -157,27 +198,5 @@ func TestActivityStoreSaveActivityResultNotFound(t *testing.T) {
 
 	if err := NewActivityStore(pool).SaveActivityResult(ctx, uuid.New(), result); err == nil {
 		t.Fatal("SaveActivityResult() error = nil, want an error")
-	}
-}
-
-func rewardPointer(value int64) *int64 {
-	return &value
-}
-
-func assertOptionalInt64(t *testing.T, name string, got *int64, want *int64) {
-	t.Helper()
-
-	if want == nil {
-		if got != nil {
-			t.Errorf("%s = %d, want nil", name, *got)
-		}
-		return
-	}
-	if got == nil {
-		t.Errorf("%s = nil, want %d", name, *want)
-		return
-	}
-	if *got != *want {
-		t.Errorf("%s = %d, want %d", name, *got, *want)
 	}
 }
