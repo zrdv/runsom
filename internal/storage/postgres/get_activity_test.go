@@ -135,3 +135,67 @@ func TestActivityStoreGetActivityNotFound(t *testing.T) {
 		t.Errorf("returned activity ID = %s, want nil UUID", details.Activity.ID)
 	}
 }
+
+func TestActivityStoreGetActivityIncludesPayout(t *testing.T) {
+	databaseURL := os.Getenv("TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	pool, err := Open(ctx, databaseURL)
+	if err != nil {
+		t.Fatalf("open test database: %v", err)
+	}
+	t.Cleanup(pool.Close)
+
+	tests := []struct {
+		status            domain.PayoutStatus
+		wantCredited      *int64
+		wantFailureReason *domain.PayoutFailureReason
+	}{
+		{status: domain.PayoutStatusPending},
+		{status: domain.PayoutStatusPrepared},
+		{status: domain.PayoutStatusProcessing},
+		{status: domain.PayoutStatusSucceeded, wantCredited: payoutInt64Pointer(150000)},
+		{status: domain.PayoutStatusNotPaid, wantFailureReason: payoutFailureReasonPointer(domain.PayoutFailureProviderRefused)},
+	}
+
+	store := NewActivityStore(pool)
+	for _, tt := range tests {
+		t.Run(string(tt.status), func(t *testing.T) {
+			activityID := insertPayoutQueueTestRecord(t, ctx, pool, tt.status, time.Now().Add(-time.Minute))
+
+			details, err := store.GetActivity(ctx, activityID)
+			if err != nil {
+				t.Fatalf("get activity: %v", err)
+			}
+			if details.Payout == nil {
+				t.Fatal("Payout = nil, want payout details")
+			}
+			if details.Payout.Status != tt.status {
+				t.Errorf("payout status = %q, want %q", details.Payout.Status, tt.status)
+			}
+			if details.Payout.AmountKopecks != 150000 {
+				t.Errorf("payout amount = %d, want 150000", details.Payout.AmountKopecks)
+			}
+			assertPayoutOptionalInt64(t, "credited amount", details.Payout.CreditedAmountKopecks, tt.wantCredited)
+			assertPayoutFailureReason(t, details.Payout.FailureReason, tt.wantFailureReason)
+		})
+	}
+}
+
+func assertPayoutFailureReason(t *testing.T, got *domain.PayoutFailureReason, want *domain.PayoutFailureReason) {
+	t.Helper()
+	if got == nil || want == nil {
+		if got != nil || want != nil {
+			t.Errorf("failure reason = %v, want %v", got, want)
+		}
+		return
+	}
+	if *got != *want {
+		t.Errorf("failure reason = %q, want %q", *got, *want)
+	}
+}

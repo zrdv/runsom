@@ -169,7 +169,8 @@ HTTP-запрос заканчивается после надёжного со�
   "received_at": "2026-08-21T06:15:00Z",
   "server_active_duration_seconds": null,
   "decision": null,
-  "reward_amount_kopecks": null
+  "reward_amount_kopecks": null,
+  "payout": null
 }
 ```
 
@@ -185,7 +186,8 @@ HTTP-запрос заканчивается после надёжного со�
   "received_at": "2026-08-21T06:15:00Z",
   "server_active_duration_seconds": 1800,
   "decision": "insufficient_duration",
-  "reward_amount_kopecks": null
+  "reward_amount_kopecks": null,
+  "payout": null
 }
 ```
 
@@ -194,16 +196,37 @@ HTTP-запрос заканчивается после надёжного со�
 ```json
 {
   "id": "019abcde-0000-7000-8000-000000000001",
-  "status": "simulated",
+  "status": "accepted",
   "started_at": "2026-08-21T07:30:00+03:00",
   "finished_at": "2026-08-21T09:12:15+03:00",
   "steps": 8420,
   "received_at": "2026-08-21T06:15:00Z",
   "server_active_duration_seconds": 5815,
   "decision": "accepted",
-  "reward_amount_kopecks": 150000
+  "reward_amount_kopecks": null,
+  "payout": {
+    "status": "succeeded",
+    "amount_kopecks": 150000,
+    "credited_amount_kopecks": 150000,
+    "failure_reason": null
+  }
 }
 ```
+
+`activity.status = accepted` означает, что активность прошла бизнес-проверку и
+для неё создана выплата. Результат движения денег находится в отдельном объекте
+`payout`; статус активности после выплаты не меняется.
+
+`payout` равен `null`, пока активность обрабатывается, а также для отклонённой
+активности. Для принятой активности объект содержит:
+
+- `status` — `pending`, `prepared`, `processing`, `succeeded` либо `not_paid`;
+- `amount_kopecks` — назначенная сумма к зачислению;
+- `credited_amount_kopecks` — фактически зачисленная сумма только при `succeeded`;
+- `failure_reason` — нормализованная причина только при `not_paid`.
+
+`reward_amount_kopecks` сохранён для совместимости со старым симулированным
+MVP и не описывает реальную выплату.
 
 Неизвестный ID — `404 not_found`.
 
@@ -238,7 +261,16 @@ Cursor pagination и фильтры добавляются только при �
 
 - `processing`;
 - `rejected`;
-- `simulated`.
+- `simulated` — старый симулированный поток;
+- `accepted` — активность принята и для неё создана реальная выплата.
+
+Статусы выплаты:
+
+- `pending`;
+- `prepared`;
+- `processing`;
+- `succeeded`;
+- `not_paid`.
 
 Решения:
 
@@ -269,7 +301,7 @@ Cursor pagination и фильтры добавляются только при �
 
 - аккаунт и баланс ЮMoney;
 - OAuth endpoints;
-- payouts и ручные повторы;
+- ручные повторы выплат;
 - статистика отдельным endpoint;
 - версии правил;
 - WebSocket и push.

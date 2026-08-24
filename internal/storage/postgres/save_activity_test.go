@@ -58,7 +58,7 @@ func TestProcessActivityWithPostgres(t *testing.T) {
 			wantDuration:     5700,
 			wantDecision:     domain.ActivityAccepted,
 			wantPayout:       true,
-			wantPayoutAmount: 150000,
+			wantPayoutAmount: application.PayoutAmountKopecks,
 		},
 		{
 			name: "short activity is rejected",

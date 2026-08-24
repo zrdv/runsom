@@ -20,6 +20,14 @@ type getActivityResponse struct {
 	ServerActiveDurationSeconds *int64                   `json:"server_active_duration_seconds"`
 	Decision                    *domain.ActivityDecision `json:"decision"`
 	RewardAmountKopecks         *int64                   `json:"reward_amount_kopecks"`
+	Payout                      *activityPayoutResponse  `json:"payout"`
+}
+
+type activityPayoutResponse struct {
+	Status                domain.PayoutStatus         `json:"status"`
+	AmountKopecks         int64                       `json:"amount_kopecks"`
+	CreditedAmountKopecks *int64                      `json:"credited_amount_kopecks"`
+	FailureReason         *domain.PayoutFailureReason `json:"failure_reason"`
 }
 
 func (h *Handler) GetActivity(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +47,7 @@ func (h *Handler) GetActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, getActivityResponse{
+	response := getActivityResponse{
 		ID:                          details.Activity.ID,
 		Status:                      details.Status,
 		StartedAt:                   details.Activity.StartedAt,
@@ -49,5 +57,15 @@ func (h *Handler) GetActivity(w http.ResponseWriter, r *http.Request) {
 		ServerActiveDurationSeconds: details.ServerActiveDurationSeconds,
 		Decision:                    details.Decision,
 		RewardAmountKopecks:         details.RewardAmountKopecks,
-	})
+	}
+	if details.Payout != nil {
+		response.Payout = &activityPayoutResponse{
+			Status:                details.Payout.Status,
+			AmountKopecks:         details.Payout.AmountKopecks,
+			CreditedAmountKopecks: details.Payout.CreditedAmountKopecks,
+			FailureReason:         details.Payout.FailureReason,
+		}
+	}
+
+	writeJSON(w, http.StatusOK, response)
 }
