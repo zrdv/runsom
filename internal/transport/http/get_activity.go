@@ -11,16 +11,18 @@ import (
 )
 
 type getActivityResponse struct {
-	ID                          uuid.UUID                `json:"id"`
-	Status                      domain.ActivityStatus    `json:"status"`
-	StartedAt                   time.Time                `json:"started_at"`
-	FinishedAt                  time.Time                `json:"finished_at"`
-	Steps                       int64                    `json:"steps"`
-	ReceivedAt                  time.Time                `json:"received_at"`
-	ServerActiveDurationSeconds *int64                   `json:"server_active_duration_seconds"`
-	Decision                    *domain.ActivityDecision `json:"decision"`
-	RewardAmountKopecks         *int64                   `json:"reward_amount_kopecks"`
-	Payout                      *activityPayoutResponse  `json:"payout"`
+	ID                          uuid.UUID                   `json:"id"`
+	Status                      domain.ActivityStatus       `json:"status"`
+	Outcome                     application.ActivityOutcome `json:"outcome"`
+	Simulated                   bool                        `json:"simulated"`
+	StartedAt                   time.Time                   `json:"started_at"`
+	FinishedAt                  time.Time                   `json:"finished_at"`
+	Steps                       int64                       `json:"steps"`
+	ReceivedAt                  time.Time                   `json:"received_at"`
+	ServerActiveDurationSeconds *int64                      `json:"server_active_duration_seconds"`
+	Decision                    *domain.ActivityDecision    `json:"decision"`
+	RewardAmountKopecks         *int64                      `json:"reward_amount_kopecks"`
+	Payout                      *activityPayoutResponse     `json:"payout"`
 }
 
 type activityPayoutResponse struct {
@@ -51,6 +53,8 @@ func (h *Handler) GetActivity(w http.ResponseWriter, r *http.Request) {
 	response := getActivityResponse{
 		ID:                          details.Activity.ID,
 		Status:                      details.Status,
+		Outcome:                     details.Outcome,
+		Simulated:                   details.Simulated,
 		StartedAt:                   details.Activity.StartedAt,
 		FinishedAt:                  details.Activity.FinishedAt,
 		Steps:                       details.Activity.Steps,

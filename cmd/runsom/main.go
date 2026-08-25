@@ -72,13 +72,14 @@ func main() {
 	activityStore := postgres.NewActivityStore(pool)
 	submitActivity := application.NewSubmitActivity(activityStore)
 	getActivity := application.NewGetActivity(activityStore)
+	listActivities := application.NewListActivities(activityStore)
 
 	processActivity := application.NewProcessActivity(activityStore, logger)
 	activityWorker := worker.NewActivityWorker(activityStore, processActivity)
 	processPayout := application.NewProcessPayout(activityStore, yooMoneyClient, logger)
 	payoutWorker := worker.NewPayoutWorker(activityStore, processPayout)
 
-	handler := httptransport.NewHandler(submitActivity, getActivity, logger, httptransport.WithAPIBearerToken(apiBearerToken), httptransport.WithReadinessChecker(pool))
+	handler := httptransport.NewHandler(submitActivity, getActivity, logger, httptransport.WithAPIBearerToken(apiBearerToken), httptransport.WithReadinessChecker(pool), httptransport.WithActivityLister(listActivities))
 	server := &http.Server{
 		Addr:              ":8080",
 		Handler:           handler.Routes(),

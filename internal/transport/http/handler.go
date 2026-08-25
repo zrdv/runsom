@@ -19,6 +19,10 @@ type ActivityGetter interface {
 	Execute(context.Context, uuid.UUID) (application.ActivityDetails, error)
 }
 
+type ActivityLister interface {
+	Execute(context.Context, int, int) (application.ActivityHistoryPage, error)
+}
+
 type ReadinessChecker interface {
 	Ping(context.Context) error
 }
@@ -28,6 +32,7 @@ type HandlerOption func(*Handler)
 type Handler struct {
 	submitActivity ActivitySubmitter
 	getActivity    ActivityGetter
+	listActivities ActivityLister
 	logger         *slog.Logger
 	apiBearerToken string
 	readiness      ReadinessChecker
@@ -59,6 +64,13 @@ func WithAPIBearerToken(token string) HandlerOption {
 func WithReadinessChecker(readiness ReadinessChecker) HandlerOption {
 	return func(handler *Handler) {
 		handler.readiness = readiness
+	}
+}
+
+// WithActivityLister подключает сценарий чтения постраничной истории.
+func WithActivityLister(listActivities ActivityLister) HandlerOption {
+	return func(handler *Handler) {
+		handler.listActivities = listActivities
 	}
 }
 

@@ -5,6 +5,7 @@ import "net/http"
 func (h *Handler) Routes() http.Handler {
 	api := http.NewServeMux()
 	api.HandleFunc("POST /api/v1/activities", h.CreateActivity)
+	api.HandleFunc("GET /api/v1/activities", h.ListActivities)
 	api.HandleFunc("GET /api/v1/activities/{activity_id}", h.GetActivity)
 	api.HandleFunc("GET /api/v1/auth/check", h.CheckAuth)
 

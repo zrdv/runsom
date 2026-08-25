@@ -32,6 +32,14 @@ func (f fakeActivityGetter) Execute(ctx context.Context, activityID uuid.UUID) (
 	return f.execute(ctx, activityID)
 }
 
+type fakeActivityLister struct {
+	execute func(context.Context, int, int) (application.ActivityHistoryPage, error)
+}
+
+func (f fakeActivityLister) Execute(ctx context.Context, page int, pageSize int) (application.ActivityHistoryPage, error) {
+	return f.execute(ctx, page, pageSize)
+}
+
 func TestHandlerCreateActivity(t *testing.T) {
 	activityID := uuid.New()
 	receivedAt := time.Date(2026, time.August, 21, 10, 0, 0, 0, time.UTC)
@@ -144,7 +152,7 @@ func TestHandlerCreateActivityErrors(t *testing.T) {
 		},
 		{
 			name:       "wrong HTTP method",
-			method:     http.MethodGet,
+			method:     http.MethodDelete,
 			body:       "",
 			wantStatus: http.StatusMethodNotAllowed,
 		},
@@ -222,6 +230,8 @@ func TestHandlerGetActivity(t *testing.T) {
 					Steps:      8420,
 				},
 				Status:                      domain.ActivityStatusSimulated,
+				Outcome:                     application.ActivityOutcomePaid,
+				Simulated:                   true,
 				ServerActiveDurationSeconds: &serverDuration,
 				Decision:                    &decision,
 				RewardAmountKopecks:         &rewardAmount,
@@ -256,6 +266,9 @@ func TestHandlerGetActivity(t *testing.T) {
 	}
 	if got.Status != domain.ActivityStatusSimulated {
 		t.Errorf("status = %q, want %q", got.Status, domain.ActivityStatusSimulated)
+	}
+	if got.Outcome != application.ActivityOutcomePaid || !got.Simulated {
+		t.Errorf("outcome = %q simulated=%t, want paid simulation", got.Outcome, got.Simulated)
 	}
 	if !got.StartedAt.Equal(startedAt) {
 		t.Errorf("started_at = %v, want %v", got.StartedAt, startedAt)
@@ -300,6 +313,7 @@ func TestHandlerGetActivityIncludesPayout(t *testing.T) {
 					Steps:      7000,
 				},
 				Status:                      domain.ActivityStatusAccepted,
+				Outcome:                     application.ActivityOutcomePaid,
 				ServerActiveDurationSeconds: &serverDuration,
 				Decision:                    &decision,
 				Payout: &application.ActivityPayoutDetails{
@@ -342,6 +356,143 @@ func TestHandlerGetActivityIncludesPayout(t *testing.T) {
 	}
 	if got.Payout.FailureReason != nil {
 		t.Errorf("failure reason = %q, want nil", *got.Payout.FailureReason)
+	}
+}
+
+func TestHandlerListActivities(t *testing.T) {
+	activityID := uuid.New()
+	finishedAt := time.Date(2026, time.August, 25, 12, 0, 0, 0, time.UTC)
+	paidAmount := int64(150000)
+	var gotPage int
+	var gotPageSize int
+	lister := fakeActivityLister{
+		execute: func(_ context.Context, page int, pageSize int) (application.ActivityHistoryPage, error) {
+			gotPage = page
+			gotPageSize = pageSize
+			return application.ActivityHistoryPage{
+				Activities: []application.ActivityHistoryItem{
+					{
+						ID:                    activityID,
+						Outcome:               application.ActivityOutcomePaid,
+						FinishedAt:            finishedAt,
+						ActiveDurationSeconds: 6000,
+						PaidAmountKopecks:     &paidAmount,
+					},
+				},
+				Page:     page,
+				PageSize: pageSize,
+				HasNext:  true,
+			}, nil
+		},
+	}
+
+	handler := NewHandler(unexpectedActivitySubmitter(t), unexpectedActivityGetter(t), nil, WithActivityLister(lister))
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/activities", nil)
+	response := httptest.NewRecorder()
+
+	handler.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", response.Code, response.Body.String())
+	}
+	if gotPage != defaultActivityHistoryPage || gotPageSize != defaultActivityHistoryPageSize {
+		t.Errorf("pagination = page %d size %d, want defaults", gotPage, gotPageSize)
+	}
+
+	var got listActivitiesResponse
+	if err := json.NewDecoder(response.Body).Decode(&got); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if len(got.Activities) != 1 {
+		t.Fatalf("activities count = %d, want 1", len(got.Activities))
+	}
+	item := got.Activities[0]
+	if item.ID != activityID || item.Outcome != application.ActivityOutcomePaid {
+		t.Errorf("activity item = %+v", item)
+	}
+	if item.PaidAmountKopecks == nil || *item.PaidAmountKopecks != paidAmount {
+		t.Errorf("paid amount = %v, want %d", item.PaidAmountKopecks, paidAmount)
+	}
+	if !item.FinishedAt.Equal(finishedAt) || item.ActiveDurationSeconds != 6000 {
+		t.Errorf("activity timing = %+v", item)
+	}
+	if got.Pagination.Page != 1 || got.Pagination.PageSize != 20 || !got.Pagination.HasNext {
+		t.Errorf("pagination response = %+v", got.Pagination)
+	}
+}
+
+func TestHandlerListActivitiesUsesRequestedPage(t *testing.T) {
+	lister := fakeActivityLister{
+		execute: func(_ context.Context, page int, pageSize int) (application.ActivityHistoryPage, error) {
+			if page != 3 || pageSize != 50 {
+				t.Errorf("pagination = page %d size %d, want page 3 size 50", page, pageSize)
+			}
+			return application.ActivityHistoryPage{Activities: []application.ActivityHistoryItem{}, Page: page, PageSize: pageSize}, nil
+		},
+	}
+	handler := NewHandler(unexpectedActivitySubmitter(t), unexpectedActivityGetter(t), nil, WithActivityLister(lister))
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/activities?page=3&page_size=50", nil)
+	response := httptest.NewRecorder()
+
+	handler.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", response.Code, response.Body.String())
+	}
+	var got listActivitiesResponse
+	if err := json.NewDecoder(response.Body).Decode(&got); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if got.Activities == nil {
+		t.Error("activities = null, want empty array")
+	}
+}
+
+func TestHandlerListActivitiesErrors(t *testing.T) {
+	tests := []struct {
+		name       string
+		query      string
+		listErr    error
+		wantStatus int
+		wantCode   string
+		wantCall   bool
+	}{
+		{name: "page is not an integer", query: "?page=no", wantStatus: http.StatusBadRequest, wantCode: "invalid_request"},
+		{name: "page is zero", query: "?page=0", wantStatus: http.StatusBadRequest, wantCode: "invalid_request"},
+		{name: "page size is zero", query: "?page_size=0", wantStatus: http.StatusBadRequest, wantCode: "invalid_request"},
+		{name: "page size exceeds maximum", query: "?page_size=101", wantStatus: http.StatusBadRequest, wantCode: "invalid_request"},
+		{name: "application error", listErr: errors.New("database unavailable"), wantStatus: http.StatusInternalServerError, wantCode: "internal_error", wantCall: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			called := false
+			lister := fakeActivityLister{
+				execute: func(context.Context, int, int) (application.ActivityHistoryPage, error) {
+					called = true
+					return application.ActivityHistoryPage{}, tt.listErr
+				},
+			}
+			handler := NewHandler(unexpectedActivitySubmitter(t), unexpectedActivityGetter(t), nil, WithActivityLister(lister))
+			request := httptest.NewRequest(http.MethodGet, "/api/v1/activities"+tt.query, nil)
+			response := httptest.NewRecorder()
+
+			handler.Routes().ServeHTTP(response, request)
+
+			if response.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d; body = %s", response.Code, tt.wantStatus, response.Body.String())
+			}
+			if called != tt.wantCall {
+				t.Errorf("list called = %t, want %t", called, tt.wantCall)
+			}
+			var got errorResponse
+			if err := json.NewDecoder(response.Body).Decode(&got); err != nil {
+				t.Fatalf("decode error response: %v", err)
+			}
+			if got.Error.Code != tt.wantCode {
+				t.Errorf("error code = %q, want %q", got.Error.Code, tt.wantCode)
+			}
+		})
 	}
 }
 

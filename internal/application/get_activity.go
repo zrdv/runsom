@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -11,6 +12,8 @@ import (
 type ActivityDetails struct {
 	Activity                    domain.Activity
 	Status                      domain.ActivityStatus
+	Outcome                     ActivityOutcome
+	Simulated                   bool
 	ServerActiveDurationSeconds *int64
 	Decision                    *domain.ActivityDecision
 	RewardAmountKopecks         *int64
@@ -43,5 +46,17 @@ func NewGetActivity(activities ActivityReader) GetActivity {
 }
 
 func (uc GetActivity) Execute(ctx context.Context, activityID uuid.UUID) (ActivityDetails, error) {
-	return uc.activities.GetActivity(ctx, activityID)
+	details, err := uc.activities.GetActivity(ctx, activityID)
+	if err != nil {
+		return ActivityDetails{}, err
+	}
+
+	outcome, simulated, _, err := resolveActivityOutcome(details.Status, details.RewardAmountKopecks, details.Payout)
+	if err != nil {
+		return ActivityDetails{}, fmt.Errorf("get activity %s outcome: %w", activityID, err)
+	}
+	details.Outcome = outcome
+	details.Simulated = simulated
+
+	return details, nil
 }

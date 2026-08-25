@@ -11,4 +11,5 @@ var (
 	ErrPayoutNotFound       = errors.New("payout not found")
 	ErrPayoutRetryScheduled = errors.New("payout retry scheduled")
 	ErrPayoutStateConflict  = errors.New("payout state conflict")
+	ErrInvalidPagination    = errors.New("invalid pagination")
 )

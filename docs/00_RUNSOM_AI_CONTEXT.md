@@ -1,6 +1,6 @@
 # Runsom — краткий канонический контекст
 
-**Актуально на:** 2026-08-24.
+**Актуально на:** 2026-08-25.
 
 Runsom — личный однопользовательский сервис: Tracker отправляет физические активности, Backend проверяет их и выполняет выплату через Wallet API ЮMoney.
 
@@ -15,10 +15,11 @@ Runsom — личный однопользовательский сервис: T
 ## Текущий MVP
 
 1. `POST /api/v1/activities` сохраняет активность как `processing` и возвращает `202`.
-2. `GET /api/v1/activities/{activity_id}` возвращает её состояние.
-3. Activity worker внутри того же Go-процесса обрабатывает `processing`.
-4. Принятая активность атомарно получает `accepted` и payout на 1500 ₽.
-5. Payout worker выполняет `request-payment` и `process-payment` через адаптер ЮMoney.
+2. `GET /api/v1/activities` возвращает постраничную историю с пользовательским `outcome`.
+3. `GET /api/v1/activities/{activity_id}` возвращает её подробное состояние.
+4. Activity worker внутри того же Go-процесса обрабатывает `processing`.
+5. Принятая активность атомарно получает `accepted` и payout на 1500 ₽.
+6. Payout worker выполняет `request-payment` и `process-payment` через адаптер ЮMoney.
 
 Статусы активности: `processing`, `rejected`, `accepted`; `simulated` сохранён для старых строк. Статусы выплаты: `pending`, `prepared`, `processing`, `succeeded`, `not_paid`.
 
@@ -64,7 +65,6 @@ active_duration = finished_at - started_at - sum(pauses.duration)
 
 ## Не входит в текущий MVP
 
-- история активностей;
 - версии правил;
 - несколько платёжных провайдеров;
 - автоматический внешний backup и сложный мониторинг;
@@ -87,11 +87,11 @@ OAuth scope, методы `account-info`, `request-payment`, `process-payment` �
 - PostgreSQL, pgxpool, Goose и миграции `activities`/`payouts` готовы.
 - Сценарии активности и state machine выплаты готовы.
 - PostgreSQL store атомарно создаёт payout и безопасно сохраняет его переходы; операции покрыты интеграционными тестами.
-- `POST /api/v1/activities` и `GET /api/v1/activities/{activity_id}` реализованы и покрыты HTTP-тестами.
+- `POST /api/v1/activities`, постраничный `GET /api/v1/activities` и `GET /api/v1/activities/{activity_id}` реализованы и покрыты HTTP-тестами.
 - Два worker запускаются вместе с HTTP-сервером и корректно останавливаются.
 - `cmd/yoomoney-token` выпускает ограниченный OAuth-токен; Backend вызывает Wallet API.
 - Готовы JSON-логи, health/readiness endpoints, Bearer-защита, Dockerfile и production Compose для `runsom.terminalka.org`.
-- Не готовы история активностей и автоматический внешний backup PostgreSQL.
+- Не готов автоматический внешний backup PostgreSQL.
 - Инструкция деплоя: `05_RUNSOM_DEPLOYMENT.md`.
 
 При противоречии более новое решение пользователя важнее документа.

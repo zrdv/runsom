@@ -275,6 +275,8 @@ Accept: application/json
 {
   "id": "10000000-0000-4000-8000-000000000001",
   "status": "processing",
+  "outcome": "processing",
+  "simulated": false,
   "started_at": "2026-08-24T10:00:00+03:00",
   "finished_at": "2026-08-24T11:40:00+03:00",
   "steps": 7000,
@@ -292,6 +294,8 @@ Accept: application/json
 {
   "id": "20000000-0000-4000-8000-000000000002",
   "status": "rejected",
+  "outcome": "rejected",
+  "simulated": false,
   "started_at": "2026-08-24T12:00:00+03:00",
   "finished_at": "2026-08-24T12:30:00+03:00",
   "steps": 1500,
@@ -311,6 +315,8 @@ Accept: application/json
 {
   "id": "10000000-0000-4000-8000-000000000001",
   "status": "accepted",
+  "outcome": "processing",
+  "simulated": false,
   "started_at": "2026-08-24T10:00:00+03:00",
   "finished_at": "2026-08-24T11:40:00+03:00",
   "steps": 7000,
@@ -336,6 +342,8 @@ Accept: application/json
 {
   "id": "10000000-0000-4000-8000-000000000001",
   "status": "accepted",
+  "outcome": "paid",
+  "simulated": false,
   "started_at": "2026-08-24T10:00:00+03:00",
   "finished_at": "2026-08-24T11:40:00+03:00",
   "steps": 7000,
@@ -360,6 +368,8 @@ Accept: application/json
 {
   "id": "10000000-0000-4000-8000-000000000001",
   "status": "accepted",
+  "outcome": "not_paid",
+  "simulated": false,
   "started_at": "2026-08-24T10:00:00+03:00",
   "finished_at": "2026-08-24T11:40:00+03:00",
   "steps": 7000,
@@ -396,6 +406,21 @@ Runsom не держит долгов:
 
 Для нового пустого production PostgreSQL статус `simulated` возникать не должен,
 но Tracker желательно уметь его прочитать для совместимости.
+
+### Пользовательский результат
+
+`outcome` объединяет технические состояния activity и payout:
+
+| `outcome` | Отображение Tracker | Терминальный |
+|---|---|---:|
+| `processing` | В обработке | нет |
+| `paid` | Оплачено | да |
+| `not_paid` | Без оплаты | да |
+| `rejected` | Отклонено | да |
+
+`simulated=true` означает старую симулированную награду. Она отображается как
+`paid` с отдельной иконкой и пояснением, что реальный перевод не выполнялся.
+Русские строки локализует Tracker; Backend возвращает только машинные значения.
 
 ### Решения
 
@@ -441,8 +466,9 @@ insufficient_duration
 | `credited_amount_kopecks` | Только при `succeeded` |
 | `failure_reason` | Только при `not_paid` |
 
-Tracker должен отображать сумму из `amount_kopecks`, а не хардкодить 1500 ₽:
-серверное правило может измениться.
+После успеха Tracker отображает фактически зачисленную сумму из
+`credited_amount_kopecks`. `amount_kopecks` показывает назначенную сумму и не
+должен хардкодиться: серверное правило может измениться.
 
 ## 8. Полная клиентская state machine
 
@@ -475,12 +501,7 @@ Tracker должен отображать сумму из `amount_kopecks`, а �
 Терминальные условия в коде Tracker:
 
 ```text
-activity.status == rejected
-OR activity.status == simulated
-OR (
-    activity.status == accepted
-    AND payout.status IN (succeeded, not_paid)
-)
+outcome IN (paid, not_paid, rejected)
 ```
 
 ## 9. Polling
@@ -498,6 +519,12 @@ Webhook и WebSocket не используются. Polling является ш�
 
 Некоторые временные ошибки платёжного провайдера повторяются Backend примерно
 через минуту, поэтому `processing` payout может сохраняться дольше обычного.
+
+На экране истории Tracker обновляет текущую страницу раз в 5 секунд, только если
+на ней есть хотя бы один `outcome=processing`. Polling прекращается при уходе с
+экрана, сворачивании приложения или исчезновении незавершённых элементов.
+При открытии экрана выполняется один свежий запрос; ручное обновление также
+доступно пользователю.
 
 Tracker не должен назначать собственный deadline, после которого помечает
 выплату проваленной. Только Backend определяет `succeeded` или `not_paid`.
@@ -636,11 +663,60 @@ Tracker не обязан вызывать health endpoints перед бизн�
 для диагностики, но между `/ready` и следующим запросом состояние всё равно
 может измениться.
 
-## 13. Что API сейчас не поддерживает
+## 13. История активностей
+
+```http
+GET /api/v1/activities?page=1&page_size=20
+Authorization: Bearer <token>
+```
+
+Параметры:
+
+- `page` — номер страницы с единицы, по умолчанию `1`;
+- `page_size` — размер страницы, по умолчанию `20`, максимум `100`.
+
+Новые activity идут первыми. Порядок стабилен: `started_at DESC, id DESC`.
+В историю входят все activity, включая `processing`.
+
+```json
+{
+  "activities": [
+    {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "outcome": "paid",
+      "simulated": false,
+      "finished_at": "2026-08-24T11:40:00+03:00",
+      "active_duration_seconds": 6000,
+      "paid_amount_kopecks": 150000
+    },
+    {
+      "id": "20000000-0000-4000-8000-000000000002",
+      "outcome": "rejected",
+      "simulated": false,
+      "finished_at": "2026-08-24T09:00:00+03:00",
+      "active_duration_seconds": 1800,
+      "paid_amount_kopecks": null
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "page_size": 20,
+    "has_next": false
+  }
+}
+```
+
+`paid_amount_kopecks` заполнен только для успешной реальной выплаты либо старой
+явно обозначенной симуляции. Для подробностей Tracker вызывает
+`GET /api/v1/activities/{activity_id}`.
+
+Неверные параметры возвращают `400 invalid_request`. Страница за пределами
+истории возвращает `200` с пустым `activities` и `has_next=false`.
+
+## 14. Что API сейчас не поддерживает
 
 Не реализованы:
 
-- `GET /api/v1/activities` — история;
 - удаление активности;
 - изменение активности;
 - ручной повтор `not_paid`;
@@ -652,10 +728,10 @@ Tracker не обязан вызывать health endpoints перед бизн�
 - несколько пользователей;
 - несколько получателей.
 
-Tracker должен хранить собственную локальную историю и обновлять каждую
-известную активность по её UUID.
+Tracker может хранить локальный кеш истории, но Backend остаётся источником
+фактического результата activity и payout.
 
-## 14. Требования к модели Tracker
+## 15. Требования к модели Tracker
 
 Минимальная локальная модель активности должна хранить:
 
@@ -699,7 +775,7 @@ failed_permanently
 `delivered` означает, что Tracker получил `202` или `409`. Это не означает, что
 активность принята или деньги выплачены.
 
-## 15. Важные правила реализации Tracker
+## 16. Важные правила реализации Tracker
 
 1. Одна физическая активность — один неизменяемый UUID.
 2. Сетевая ошибка не означает, что POST не был сохранён.

@@ -172,6 +172,8 @@ HTTP-запрос заканчивается после надёжного со�
 {
   "id": "019abcde-0000-7000-8000-000000000001",
   "status": "processing",
+  "outcome": "processing",
+  "simulated": false,
   "started_at": "2026-08-21T07:30:00+03:00",
   "finished_at": "2026-08-21T09:12:15+03:00",
   "steps": 8420,
@@ -189,6 +191,8 @@ HTTP-запрос заканчивается после надёжного со�
 {
   "id": "019abcde-0000-7000-8000-000000000001",
   "status": "rejected",
+  "outcome": "rejected",
+  "simulated": false,
   "started_at": "2026-08-21T07:30:00+03:00",
   "finished_at": "2026-08-21T08:00:00+03:00",
   "steps": 1500,
@@ -206,6 +210,8 @@ HTTP-запрос заканчивается после надёжного со�
 {
   "id": "019abcde-0000-7000-8000-000000000001",
   "status": "accepted",
+  "outcome": "paid",
+  "simulated": false,
   "started_at": "2026-08-21T07:30:00+03:00",
   "finished_at": "2026-08-21T09:12:15+03:00",
   "steps": 8420,
@@ -226,6 +232,10 @@ HTTP-запрос заканчивается после надёжного со�
 для неё создана выплата. Результат движения денег находится в отдельном объекте
 `payout`; статус активности после выплаты не меняется.
 
+`outcome` объединяет activity и payout для интерфейса Tracker: `processing`,
+`paid`, `not_paid` или `rejected`. `simulated=true` помечает старую
+симулированную награду, при которой реальный перевод не выполнялся.
+
 `payout` равен `null`, пока активность обрабатывается, а также для отклонённой
 активности. Для принятой активности объект содержит:
 
@@ -243,26 +253,39 @@ MVP и не описывает реальную выплату.
 
 ### `GET /api/v1/activities`
 
-Первый MVP возвращает до 50 последних активностей по `received_at DESC`.
+Запрос:
+
+```http
+GET /api/v1/activities?page=1&page_size=20
+```
+
+`page` по умолчанию равен `1`; `page_size` по умолчанию равен `20` и не может
+превышать `100`. Сортировка: `started_at DESC, id DESC`. В ответ входят все
+activity, включая ещё обрабатываемые.
 
 ```json
 {
   "activities": [
     {
       "id": "019abcde-0000-7000-8000-000000000001",
-      "status": "simulated",
-      "started_at": "2026-08-21T07:30:00+03:00",
+      "outcome": "paid",
+      "simulated": false,
       "finished_at": "2026-08-21T09:12:15+03:00",
-      "steps": 8420,
-      "server_active_duration_seconds": 5815,
-      "decision": "accepted",
-      "reward_amount_kopecks": 150000
+      "active_duration_seconds": 5815,
+      "paid_amount_kopecks": 150000
     }
-  ]
+  ],
+  "pagination": {
+    "page": 1,
+    "page_size": 20,
+    "has_next": false
+  }
 }
 ```
 
-Cursor pagination и фильтры добавляются только при реальной потребности.
+`outcome`: `processing`, `paid`, `not_paid` или `rejected`. Неверная пагинация
+возвращает `400 invalid_request`. Cursor pagination, точный `total` и фильтры
+добавляются только при реальной потребности.
 
 ## 7. Статусы и решения
 
