@@ -1,6 +1,6 @@
 # Runsom — production-развёртывание
 
-**Актуально на:** 2026-08-24.
+**Актуально на:** 2026-08-26.
 
 Инструкция рассчитана на один VPS, существующий Traefik в Docker-сети `proxy`
 и репозиторий проекта в Gitea `git.terminalka.org`.
@@ -171,7 +171,7 @@ curl -i https://runsom.terminalka.org/api/v1/activities/00000000-0000-4000-8000-
 Проверка с токеном:
 
 ```bash
-read -r RUNSOM_API_TOKEN < secrets/runsom_api_token
+RUNSOM_API_TOKEN="$(sudo cat secrets/runsom_api_token)"
 curl -i \
   -H "Authorization: Bearer ${RUNSOM_API_TOKEN}" \
   https://runsom.terminalka.org/api/v1/activities/00000000-0000-4000-8000-000000000001
@@ -199,6 +199,9 @@ Traefik перестаёт направлять трафик в неготовы
 успешным после восстановления БД.
 
 ## 7. Обновление
+
+Короткий набор команд без пояснений находится в
+`07_RUNSOM_DEPLOYMENT_CHEATSHEET.md`.
 
 Перед обновлением сначала сделать резервную копию:
 
