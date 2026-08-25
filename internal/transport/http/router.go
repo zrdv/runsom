@@ -8,6 +8,7 @@ func (h *Handler) Routes() http.Handler {
 	api.HandleFunc("GET /api/v1/activities", h.ListActivities)
 	api.HandleFunc("GET /api/v1/activities/{activity_id}", h.GetActivity)
 	api.HandleFunc("GET /api/v1/auth/check", h.CheckAuth)
+	api.HandleFunc("GET /api/v1/wallet", h.GetWalletBalance)
 
 	router := http.NewServeMux()
 	router.HandleFunc("GET /health", h.Health)

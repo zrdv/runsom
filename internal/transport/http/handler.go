@@ -23,6 +23,10 @@ type ActivityLister interface {
 	Execute(context.Context, int, int) (application.ActivityHistoryPage, error)
 }
 
+type WalletBalanceGetter interface {
+	Execute(context.Context) (application.WalletBalance, error)
+}
+
 type ReadinessChecker interface {
 	Ping(context.Context) error
 }
@@ -30,12 +34,13 @@ type ReadinessChecker interface {
 type HandlerOption func(*Handler)
 
 type Handler struct {
-	submitActivity ActivitySubmitter
-	getActivity    ActivityGetter
-	listActivities ActivityLister
-	logger         *slog.Logger
-	apiBearerToken string
-	readiness      ReadinessChecker
+	submitActivity   ActivitySubmitter
+	getActivity      ActivityGetter
+	listActivities   ActivityLister
+	getWalletBalance WalletBalanceGetter
+	logger           *slog.Logger
+	apiBearerToken   string
+	readiness        ReadinessChecker
 }
 
 func NewHandler(submitActivity ActivitySubmitter, getActivity ActivityGetter, logger *slog.Logger, options ...HandlerOption) *Handler {
@@ -71,6 +76,13 @@ func WithReadinessChecker(readiness ReadinessChecker) HandlerOption {
 func WithActivityLister(listActivities ActivityLister) HandlerOption {
 	return func(handler *Handler) {
 		handler.listActivities = listActivities
+	}
+}
+
+// WithWalletBalanceGetter подключает сценарий чтения баланса StorageWallet.
+func WithWalletBalanceGetter(getWalletBalance WalletBalanceGetter) HandlerOption {
+	return func(handler *Handler) {
+		handler.getWalletBalance = getWalletBalance
 	}
 }
 

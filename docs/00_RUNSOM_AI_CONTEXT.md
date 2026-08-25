@@ -1,6 +1,6 @@
 # Runsom — краткий канонический контекст
 
-**Актуально на:** 2026-08-25.
+**Актуально на:** 2026-08-26.
 
 Runsom — личный однопользовательский сервис: Tracker отправляет физические активности, Backend проверяет их и выполняет выплату через Wallet API ЮMoney.
 
@@ -17,9 +17,10 @@ Runsom — личный однопользовательский сервис: T
 1. `POST /api/v1/activities` сохраняет активность как `processing` и возвращает `202`.
 2. `GET /api/v1/activities` возвращает постраничную историю с пользовательским `outcome`.
 3. `GET /api/v1/activities/{activity_id}` возвращает её подробное состояние.
-4. Activity worker внутри того же Go-процесса обрабатывает `processing`.
-5. Принятая активность атомарно получает `accepted` и payout на 1500 ₽.
-6. Payout worker выполняет `request-payment` и `process-payment` через адаптер ЮMoney.
+4. `GET /api/v1/wallet` возвращает актуальный баланс StorageWallet в копейках.
+5. Activity worker внутри того же Go-процесса обрабатывает `processing`.
+6. Принятая активность атомарно получает `accepted` и payout на 1500 ₽.
+7. Payout worker выполняет `request-payment` и `process-payment` через адаптер ЮMoney.
 
 Статусы активности: `processing`, `rejected`, `accepted`; `simulated` сохранён для старых строк. Статусы выплаты: `pending`, `prepared`, `processing`, `succeeded`, `not_paid`.
 
@@ -90,6 +91,7 @@ OAuth scope, методы `account-info`, `request-payment`, `process-payment` �
 - `POST /api/v1/activities`, постраничный `GET /api/v1/activities` и `GET /api/v1/activities/{activity_id}` реализованы и покрыты HTTP-тестами.
 - Два worker запускаются вместе с HTTP-сервером и корректно останавливаются.
 - `cmd/yoomoney-token` выпускает ограниченный OAuth-токен; Backend вызывает Wallet API.
+- Backend читает актуальный баланс StorageWallet через `account-info` и возвращает его Tracker без раскрытия OAuth-токена.
 - Готовы JSON-логи, health/readiness endpoints, Bearer-защита, Dockerfile и production Compose для `runsom.terminalka.org`.
 - Не готов автоматический внешний backup PostgreSQL.
 - Инструкция деплоя: `05_RUNSOM_DEPLOYMENT.md`.

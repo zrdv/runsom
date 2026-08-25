@@ -11,6 +11,14 @@ import (
 	"time"
 )
 
+const yooMoneyRUBCurrencyCode scalarString = "643"
+
+type accountInfoResponse struct {
+	Error    string       `json:"error"`
+	Balance  *moneyAmount `json:"balance"`
+	Currency scalarString `json:"currency"`
+}
+
 type prepareResponse struct {
 	Status         string      `json:"status"`
 	Error          string      `json:"error"`
@@ -28,6 +36,17 @@ type payResponse struct {
 
 type moneyAmount struct {
 	Kopecks int64
+}
+
+type scalarString string
+
+func (s *scalarString) UnmarshalJSON(data []byte) error {
+	value, err := jsonScalar(data)
+	if err != nil {
+		return fmt.Errorf("decode scalar string: %w", err)
+	}
+	*s = scalarString(value)
+	return nil
 }
 
 func (a *moneyAmount) UnmarshalJSON(data []byte) error {

@@ -51,6 +51,61 @@ func TestClientPreparePayout(t *testing.T) {
 	}
 }
 
+func TestClientGetWalletBalance(t *testing.T) {
+	tests := []struct {
+		name     string
+		response string
+	}{
+		{name: "numeric values", response: `{"balance":250.05,"currency":643}`},
+		{name: "string values", response: `{"balance":"250.05","currency":"643"}`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+				assertYooMoneyRequest(t, request, url.Values{})
+				io.WriteString(w, tt.response)
+			}))
+			defer server.Close()
+
+			got, err := newTestClient(t, server.URL).GetWalletBalance(context.Background())
+			if err != nil {
+				t.Fatalf("GetWalletBalance() error = %v", err)
+			}
+			want := application.WalletBalance{BalanceKopecks: 25005, Currency: "RUB"}
+			if got != want {
+				t.Errorf("GetWalletBalance() = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestClientGetWalletBalanceRejectsProviderAndMalformedResponses(t *testing.T) {
+	tests := []struct {
+		name     string
+		response string
+	}{
+		{name: "provider error", response: `{"error":"authorization_reject"}`},
+		{name: "missing balance", response: `{"currency":643}`},
+		{name: "unsupported currency", response: `{"balance":250,"currency":840}`},
+		{name: "invalid amount", response: `{"balance":1.001,"currency":643}`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				io.WriteString(w, tt.response)
+			}))
+			defer server.Close()
+
+			_, err := newTestClient(t, server.URL).GetWalletBalance(context.Background())
+			if err == nil {
+				t.Fatal("GetWalletBalance() error = nil, want response error")
+			}
+		})
+	}
+}
+
 func TestClientPreparePayoutHandlesRefusals(t *testing.T) {
 	tests := []struct {
 		name          string
@@ -204,6 +259,7 @@ func newTestClient(t *testing.T, endpoint string) *Client {
 	}
 	client.requestPaymentURL = endpoint
 	client.processPaymentURL = endpoint
+	client.accountInfoURL = endpoint
 	return client
 }
 

@@ -18,6 +18,7 @@ import (
 )
 
 const (
+	accountInfoURL    = "https://yoomoney.ru/api/account-info"
 	requestPaymentURL = "https://yoomoney.ru/api/request-payment"
 	processPaymentURL = "https://yoomoney.ru/api/process-payment"
 	maxResponseSize   = 1 << 20
@@ -46,11 +47,15 @@ type Client struct {
 	httpClient        *http.Client
 	accessToken       string
 	targetAccount     string
+	accountInfoURL    string
 	requestPaymentURL string
 	processPaymentURL string
 }
 
-var _ application.PayoutProvider = (*Client)(nil)
+var (
+	_ application.PayoutProvider        = (*Client)(nil)
+	_ application.WalletBalanceProvider = (*Client)(nil)
+)
 
 // NewClient создаёт адаптер для одного заранее заданного целевого кошелька.
 func NewClient(httpClient *http.Client, accessToken string, targetAccount string) (*Client, error) {
@@ -68,8 +73,32 @@ func NewClient(httpClient *http.Client, accessToken string, targetAccount string
 		httpClient:        httpClient,
 		accessToken:       accessToken,
 		targetAccount:     targetAccount,
+		accountInfoURL:    accountInfoURL,
 		requestPaymentURL: requestPaymentURL,
 		processPaymentURL: processPaymentURL,
+	}, nil
+}
+
+// GetWalletBalance получает актуальный баланс авторизованного StorageWallet.
+// Номер кошелька определяется OAuth-токеном и не передаётся отдельным параметром.
+func (c *Client) GetWalletBalance(ctx context.Context) (application.WalletBalance, error) {
+	var response accountInfoResponse
+	if err := c.postForm(ctx, c.accountInfoURL, url.Values{}, &response); err != nil {
+		return application.WalletBalance{}, fmt.Errorf("get YooMoney wallet balance: %w", err)
+	}
+	if response.Error != "" {
+		return application.WalletBalance{}, fmt.Errorf("get YooMoney wallet balance: provider error %q", response.Error)
+	}
+	if response.Balance == nil {
+		return application.WalletBalance{}, errors.New("get YooMoney wallet balance: balance is missing")
+	}
+	if response.Currency != yooMoneyRUBCurrencyCode {
+		return application.WalletBalance{}, fmt.Errorf("get YooMoney wallet balance: unsupported currency %q", response.Currency)
+	}
+
+	return application.WalletBalance{
+		BalanceKopecks: response.Balance.Kopecks,
+		Currency:       "RUB",
 	}, nil
 }
 

@@ -73,13 +73,14 @@ func main() {
 	submitActivity := application.NewSubmitActivity(activityStore)
 	getActivity := application.NewGetActivity(activityStore)
 	listActivities := application.NewListActivities(activityStore)
+	getWalletBalance := application.NewGetWalletBalance(yooMoneyClient)
 
 	processActivity := application.NewProcessActivity(activityStore, logger)
 	activityWorker := worker.NewActivityWorker(activityStore, processActivity)
 	processPayout := application.NewProcessPayout(activityStore, yooMoneyClient, logger)
 	payoutWorker := worker.NewPayoutWorker(activityStore, processPayout)
 
-	handler := httptransport.NewHandler(submitActivity, getActivity, logger, httptransport.WithAPIBearerToken(apiBearerToken), httptransport.WithReadinessChecker(pool), httptransport.WithActivityLister(listActivities))
+	handler := httptransport.NewHandler(submitActivity, getActivity, logger, httptransport.WithAPIBearerToken(apiBearerToken), httptransport.WithReadinessChecker(pool), httptransport.WithActivityLister(listActivities), httptransport.WithWalletBalanceGetter(getWalletBalance))
 	server := &http.Server{
 		Addr:              ":8080",
 		Handler:           handler.Routes(),
