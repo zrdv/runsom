@@ -22,3 +22,6 @@ coverage.out
 .idea/
 .vscode/
 .DS_Store
+
+# AI tasks
+docs/learning/
